@@ -1,0 +1,34 @@
+/build/
+
+# Local RED research and evolution workspace (kept locally, not synced to Git).
+/research/
+/evolve/
+
+# Local packages, executables, diagnostics, and credentials.
+*.exe
+*.exe~
+*.dll
+*.msi
+*.test
+*.dmp
+*.log
+.env
+.env.*
+!.env.example
+*.key
+*.pfx
+*.p12
+*.pem
+
+# Vaults and raw exchange files. Keep only named synthetic KDBX test inputs.
+*.b3vault
+*.b3vault.*
+*.1pux
+*.kdbx
+!/internal/transfercodec/testdata/kdbx3-example.kdbx
+!/internal/transfercodec/testdata/kdbx4-example-chacha-argon2.kdbx
+!/internal/transfercodec/testdata/kdbx4-example.kdbx
+!/internal/transfercodec/testdata/kdbx41-example.kdbx
+!/internal/transfercodec/testdata/keepassxc-2.8.0-complete.kdbx
+!/internal/transfercodec/testdata/keepassxc-performance-v1.kdbx
+*.zip
