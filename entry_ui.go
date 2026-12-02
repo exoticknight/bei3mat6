@@ -1,0 +1,363 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/base32"
+	"encoding/hex"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+
+	"bei3mat6.mygo/internal/generator"
+	"bei3mat6.mygo/internal/otpservice"
+	r "bei3mat6.mygo/internal/recordcodec"
+	f "bei3mat6.mygo/internal/vaultformat"
+	wire "bei3mat6.mygo/internal/workerwire"
+	"github.com/egoist/mygo/ui"
+)
+
+var entryKinds = []string{"login", "text", "totp", "card", "phone"}
+
+func kindName(kind string) string {
+	return map[string]string{"login": "密码", "text": "文本", "totp": "动态口令", "card": "银行卡", "phone": "电话"}[kind]
+}
+func entryID(s string) (id f.ID, err error) {
+	b, err := hex.DecodeString(s)
+	if err != nil || len(b) != 16 {
+		return id, fmt.Errorf("无效条目 ID")
+	}
+	copy(id[:], b)
+	return
+}
+func newEntry(kind string) (*entry, error) {
+	var id f.ID
+	if _, err := rand.Read(id[:]); err != nil {
+		return nil, err
+	}
+	now := time.Now().UnixMilli()
+	e := &entry{Entry: r.Entry{ID: hex.EncodeToString(id[:]), Kind: kind, Title: "新的" + kindName(kind), Created: now, Updated: now}, digits: "6", period: "30", changed: true}
+	switch kind {
+	case "login":
+		e.Login = &r.Login{}
+	case "text":
+		e.Text = &r.Text{}
+	case "totp":
+		e.TOTP = &r.TOTP{Algorithm: "SHA1", Digits: 6, Period: 30}
+	case "card":
+		e.Card = &r.Card{}
+	case "phone":
+		e.Phone = &r.Phone{}
+	default:
+		return nil, fmt.Errorf("未知条目类型")
+	}
+	return e, nil
+}
+func entrySubtitle(e *entry) string {
+	switch e.Kind {
+	case "login":
+		return e.Login.Username
+	case "totp":
+		return e.TOTP.Account
+	case "card":
+		sub := e.Card.Issuer
+		digits := strings.ReplaceAll(strings.TrimSpace(e.Card.Number), " ", "")
+		if len(digits) >= 4 {
+			last4 := "尾号 " + digits[len(digits)-4:]
+			if sub != "" {
+				return sub + " · " + last4
+			}
+			return last4
+		}
+		return sub
+	case "phone":
+		return e.Phone.Carrier
+	default:
+		return ""
+	}
+}
+func entrySearch(e *entry) string {
+	switch e.Kind {
+	case "login":
+		return e.Login.URL
+	case "text":
+		return e.Text.Body
+	case "totp":
+		return e.TOTP.Provider + " " + e.TOTP.URL
+	case "card":
+		return e.Card.Holder
+	case "phone":
+		return e.Phone.Country + " " + e.Phone.Number
+	default:
+		return ""
+	}
+}
+
+// prepareEntry copies variant data before asynchronous work, preserving raw
+// form values and the dirty state when validation fails.
+func prepareEntry(e *entry) (r.Entry, []byte, error) {
+	if e.summaryOnly {
+		return e.Entry, nil, fmt.Errorf("请先读取当前资料再编辑")
+	}
+	v := e.Entry
+	if e.Login != nil {
+		x := *e.Login
+		v.Login = &x
+	}
+	if e.Text != nil {
+		x := *e.Text
+		v.Text = &x
+	}
+	if e.Card != nil {
+		x := *e.Card
+		v.Card = &x
+	}
+	if e.Phone != nil {
+		x := *e.Phone
+		v.Phone = &x
+	}
+	v.Links = append([]string(nil), e.Links...)
+	v.Attachments = append([]string(nil), e.Attachments...)
+	v.CustomFields = append([]r.CustomField(nil), e.CustomFields...)
+	v.Tags = append([]string(nil), e.Tags...)
+	v.URLs = append([]r.URLRule(nil), e.URLs...)
+	v.History = append([]r.HistorySnapshot(nil), e.History...)
+	if e.TOTP != nil {
+		x := *e.TOTP
+		v.TOTP = &x
+		digits, err := strconv.ParseUint(e.digits, 10, 32)
+		if err != nil || (digits != 6 && digits != 8) {
+			return v, nil, fmt.Errorf("验证码位数须为 6 或 8")
+		}
+		period, err := strconv.ParseUint(e.period, 10, 32)
+		if err != nil || period < 1 || period > 86400 {
+			return v, nil, fmt.Errorf("验证码周期须为 1–86400 秒")
+		}
+		x.Digits, x.Period = uint32(digits), uint32(period)
+	}
+	id, err := entryID(e.ID)
+	if err != nil {
+		return v, nil, err
+	}
+	for i, cf := range v.CustomFields {
+		if strings.TrimSpace(cf.Name) == "" || len(cf.Name) > 128 {
+			return v, nil, fmt.Errorf("自定义字段 %d 名称不能为空且不超过 128 字节", i+1)
+		}
+		if len(cf.Value) > 65536 {
+			return v, nil, fmt.Errorf("自定义字段 %d 内容不能超过 64 KiB", i+1)
+		}
+	}
+	if len(v.URLs) > 32 {
+		return v, nil, fmt.Errorf("匹配网址不能超过 32 条")
+	}
+	for i, u := range v.URLs {
+		if strings.TrimSpace(u.Value) == "" || len(u.Value) > 2048 {
+			return v, nil, fmt.Errorf("匹配网址 %d 不能为空且不超过 2048 字节", i+1)
+		}
+	}
+	if v.TOTP != nil && e.keepSecrets&wire.SecretTOTP == 0 {
+		t := v.TOTP
+		_, b32Err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(t.Secret)
+		if (t.Algorithm != "SHA1" && t.Algorithm != "SHA256" && t.Algorithm != "SHA512") || len(t.Secret) == 0 || len(t.Secret) > 4096 || b32Err != nil {
+			return v, nil, fmt.Errorf("字段格式或长度无效；验证码请检查 Base32 密钥和算法")
+		}
+	}
+	if e.needsEntryMerge() {
+		b, err := r.EncodePatch(v)
+		if err != nil {
+			return v, nil, fmt.Errorf("字段格式或长度无效；请检查标题、备注与字段长度")
+		}
+		return v, b, nil
+	}
+	if err = v.Validate(id); err != nil {
+		return v, nil, fmt.Errorf("字段格式或长度无效；验证码请检查 Base32 密钥和算法")
+	}
+	b, err := r.Encode(v)
+	return v, b, err
+}
+func (a *application) area(c *ui.Context, e *entry, name string, value *string) {
+	label(c, name)
+	if ui.TextArea(c.Key(name), value).Label("编辑" + name).MinHeight(130).Padding(12).Changed() {
+		a.touch(e)
+	}
+}
+func (a *application) editor(c *ui.Context, e *entry) {
+	switch e.Kind {
+	case "login":
+		a.field(c, e, "用户名", &e.Login.Username, false)
+		a.field(c, e, "密码", &e.Login.Password, true)
+		a.svPasswordStrength(c, e.Login.Password, 12)
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.Button(c, "快速填入密码").Label("生成密码").Tooltip("按当前规则生成并填入随机密码").Clicked() {
+				opt, err := a.currentPasswordOptions()
+				if err != nil {
+					a.status = "随机生成失败：" + err.Error()
+					return
+				}
+				val, err := generator.GeneratePassword(opt)
+				if err != nil {
+					a.status = "随机生成失败：" + err.Error()
+					return
+				}
+				a.recordGenerated("密码", val)
+				e.Login.Password = val
+				e.keepSecrets &^= wire.SecretPassword
+				a.touch(e)
+			}
+			if ui.Button(c, "密码生成器").Label("生成器设置").Clicked() {
+				a.ensureGeneratorInit()
+				a.gen.lastKind, a.gen.lastValue, a.gen.status = "", "", ""
+				a.gen.open = true
+			}
+		})
+		if a.gen.open {
+			a.generatorPanel(c, e)
+		}
+		a.field(c, e, "主网址", &e.Login.URL, false)
+		a.urlRulesEditor(c, e)
+	case "text":
+		a.area(c, e, "正文", &e.Text.Body)
+	case "totp":
+		a.totpCodeView(c, e)
+		a.totpQREditSection(c, e)
+		a.field(c, e, "服务名称", &e.TOTP.Provider, false)
+		a.field(c, e, "账号", &e.TOTP.Account, false)
+		a.field(c, e, "密钥", &e.TOTP.Secret, true)
+		ui.Collapsible(c, "高级参数（算法、位数、周期与网址）", &a.entryAdvanced, func() {
+			ui.Column(c).Gap(10).Padding(8, 0).AlignItems(ui.Stretch).Children(func() {
+				label(c, "算法")
+				if ui.Select(c, &e.TOTP.Algorithm, []string{"SHA1", "SHA256", "SHA512"}).Label("算法").Changed() {
+					a.touch(e)
+				}
+				a.field(c, e, "位数", &e.digits, false)
+				a.field(c, e, "周期（秒）", &e.period, false)
+				a.field(c, e, "服务网址", &e.TOTP.URL, false)
+				a.field(c, e, "图标网址", &e.TOTP.IconURL, false)
+			})
+		})
+
+	case "card":
+		a.field(c, e, "发卡机构", &e.Card.Issuer, false)
+		a.field(c, e, "持卡人", &e.Card.Holder, false)
+		a.field(c, e, "卡号", &e.Card.Number, true)
+		a.field(c, e, "有效期", &e.Card.Expiry, false)
+		a.field(c, e, "安全码", &e.Card.CVV, true)
+	case "phone":
+		a.field(c, e, "国家或地区", &e.Phone.Country, false)
+		a.field(c, e, "国际区号", &e.Phone.DialCode, false)
+		a.field(c, e, "手机号码", &e.Phone.Number, true)
+		a.field(c, e, "运营商", &e.Phone.Carrier, false)
+	}
+	a.extensionsEditor(c, e)
+	a.linksEditor(c, e)
+	a.area(c, e, "备注", &e.Notes)
+	if len(e.Attachments) > 0 {
+		label(c, fmt.Sprintf("附件（%d 个，保存后可在详情页管理）", len(e.Attachments)))
+	}
+}
+
+func (a *application) totpCodeView(c *ui.Context, e *entry) {
+	v := *e.TOTP
+	digits, err1 := strconv.ParseUint(e.digits, 10, 32)
+	period, err2 := strconv.ParseUint(e.period, 10, 32)
+	if err1 != nil || err2 != nil {
+		ui.Text(c, "填好密钥、位数和周期后显示动态码").TextColor(muted)
+		return
+	}
+	v.Digits, v.Period = uint32(digits), uint32(period)
+	var code, nextCode string
+	var remaining uint32
+	var err error
+	if e.keepSecrets&wire.SecretTOTP != 0 && a.worker != nil {
+		a.ensureOTP(e, c.Now())
+		if a.otpEnd <= c.Now().Unix() {
+			ui.Spinner(c).Size(24, 24)
+			return
+		}
+		code, nextCode = a.otpCurrent, a.otpNext
+		remaining = uint32(a.otpEnd - c.Now().Unix())
+	} else {
+		code, remaining, err = otpservice.Code(v, c.Now())
+	}
+	if err != nil {
+		ui.Text(c, "验证码参数无效，请检查 Base32 密钥、算法、位数和周期").TextColor(c.Theme().Danger)
+		return
+	}
+
+	p := a.palette
+	urgent := remaining <= 5
+	tone := p.ink
+	if urgent {
+		tone = p.warning
+	}
+	ui.Column(c).Label("动态口令卡").Padding(18, 20).Gap(8).Radius(10).Border(1, p.line).Background(p.alternate).AlignItems(ui.Stretch).Children(func() {
+		label(c, "当前口令")
+		ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, formatCode(code)).FontSize(36).Bold().TextColor(tone)
+			a.svCopyButton(c, "totp-now-"+e.ID, "复制动态码", func() { a.copy(c, code) })
+			ui.Box(c).Grow(1)
+			ui.Box(c).Size(56, 56).Label(fmt.Sprintf("%d 秒后更新", remaining)).Draw(func(painter *ui.Painter, r ui.Rect) {
+				painter.Stroke(ui.Rect{X: r.X + 3, Y: r.Y + 3, W: r.W - 6, H: r.H - 6}, p.line, 25, 3)
+				var path ui.Path
+				for i := 0; i <= 72; i++ {
+					angle := -math.Pi/2 + 2*math.Pi*float64(remaining)/float64(v.Period)*float64(i)/72
+					x := r.X + r.W/2 + float32(math.Cos(angle))*25
+					y := r.Y + r.H/2 + float32(math.Sin(angle))*25
+					if i == 0 {
+						path.MoveTo(x, y)
+					} else {
+						path.LineTo(x, y)
+					}
+				}
+				ring := p.accent
+				if urgent {
+					ring = p.warning
+				}
+				painter.StrokePath(&path, 3, ring)
+			}).Children(func() {
+				ui.Column(c).Fill().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+					ui.Text(c, fmt.Sprint(remaining)).FontSize(16).Bold().TextColor(tone)
+					ui.Text(c, "秒").FontSize(10).TextColor(p.muted)
+				})
+			})
+		})
+		ui.Box(c).Height(18).Children(func() {
+			if urgent {
+				ui.Text(c, "即将更新").FontSize(12).Bold().TextColor(p.warning)
+			}
+		})
+		divider(c)
+		ui.Row(c).Height(32).Gap(10).AlignItems(ui.Center).Children(func() {
+			if urgent {
+				next := nextCode
+				var err error
+				if next == "" {
+					next, _, err = otpservice.Code(v, c.Now().Add(time.Duration(remaining)*time.Second))
+				}
+				if err == nil {
+					ui.Text(c, "下一组").FontSize(12).TextColor(p.muted)
+					ui.Text(c, formatCode(next)).FontSize(15).Bold().TextColor(p.muted)
+					ui.Text(c, fmt.Sprintf("%d 秒后可用", remaining)).FontSize(11).TextColor(p.tertiary)
+					a.svCopyButton(c, "totp-next-"+e.ID, "复制下一组口令", func() {
+						a.copy(c, next)
+						a.notify(statusSuccess, fmt.Sprintf("已复制下一组，%d 秒后可用", remaining))
+					})
+				}
+			} else {
+				ui.Text(c, fmt.Sprintf("下一组将在 %d 秒后生成", remaining)).FontSize(12).TextColor(p.tertiary)
+			}
+		})
+	})
+}
+func formatCode(code string) string {
+	if len(code) > 4 {
+		mid := len(code) / 2
+		return code[:mid] + " " + code[mid:]
+	}
+	return code
+}
+
+func (e *entry) needsEntryMerge() bool {
+	return e.keepSecrets != 0 || e.savedStamp != ""
+}
