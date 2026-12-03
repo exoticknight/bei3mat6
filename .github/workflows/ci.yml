@@ -1,0 +1,175 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shared:
+    name: Shared docs, tests, and cross-compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '0'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check trilingual end-state docs
+        run: python3 scripts/check-docs.py
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run shared non-cgo Go tests
+        run: |
+          mkdir -p build/ci-results
+          go test -json -count=1 . ./internal/audit ./internal/generator ./internal/otpservice \
+            ./internal/qrotp ./internal/nativemsg ./internal/recordcodec ./internal/transfercodec ./internal/urlmatch \
+            | tee build/ci-results/shared.jsonl
+      - name: Run browser extension tests
+        run: node --test browser-extension/*.test.cjs
+      - name: Cross-compile all target platforms
+        run: |
+          GOOS=linux GOARCH=amd64 go build ./...
+          GOOS=darwin GOARCH=arm64 go build ./...
+          GOOS=windows GOARCH=amd64 go build ./...
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() }}
+        with:
+          name: lane-shared
+          path: build/ci-results/shared.jsonl
+          retention-days: 7
+
+  windows:
+    name: Windows cgo tests and single EXE
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libsodium
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run Windows Go and E2E tests
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+          New-Item -ItemType Directory -Force build/ci-results | Out-Null
+          go test -json -count=1 ./... | Tee-Object -FilePath build/ci-results/windows.jsonl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Windows single EXE
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+          .\build.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() }}
+        with:
+          name: lane-windows
+          path: build/ci-results/windows.jsonl
+          retention-days: 7
+
+  macos:
+    name: macOS cgo tests and signed bundle
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install libsodium
+        run: brew install pkg-config libsodium
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run macOS Go tests and signed-bundle E2E
+        run: |
+          mkdir -p build/ci-results
+          go test -json -count=1 ./... | tee build/ci-results/macos.jsonl
+          ./build-macos.sh --business-tests
+          ./build/macos-business-tests/bei3mat6.app/Contents/MacOS/bei3mat6-runtime -test.v -test.run '^TestE2E_'
+      - name: Build signed app and run --check-runtime
+        run: |
+          ./build-macos.sh
+          ./build/macos/bei3mat6.app/Contents/MacOS/bei3mat6 --check-runtime build/ci-results/macos-runtime.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() }}
+        with:
+          name: lane-macos
+          path: build/ci-results/macos.jsonl
+          retention-days: 7
+
+  linux:
+    name: Linux cgo tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install libsodium
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libsodium-dev
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run Linux Go tests
+        run: |
+          mkdir -p build/ci-results
+          go test -json -count=1 ./... | tee build/ci-results/linux.jsonl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() }}
+        with:
+          name: lane-linux
+          path: build/ci-results/linux.jsonl
+          retention-days: 7
+
+  report:
+    name: Aggregate multi-platform report
+    needs: [shared, windows, macos, linux]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: build/ci-results
+          merge-multiple: true
+      - name: Generate PR matrix and offline HTML report
+        run: python3 scripts/ci-report.py --merge build/ci-results --output build/report/index.html --summary-out "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() }}
+        with:
+          name: test-report-html
+          path: build/report/index.html
+          retention-days: 14
