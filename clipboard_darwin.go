@@ -8,6 +8,15 @@ package main
 int b3_pasteboard_write(const void *text, size_t size, const void *token);
 int b3_pasteboard_clear(const void *token);
 void *b3_pasteboard_image(size_t *size);
+void *b3_acceptance_board_create(void);
+void b3_acceptance_board_release(void *handle);
+int b3_acceptance_board_write(void *handle, const void *text, size_t size, const void *token);
+int b3_acceptance_board_clear(void *handle, const void *token);
+int b3_acceptance_board_matches(void *handle, const char *expected);
+int b3_acceptance_board_has_concealed(void *handle);
+void *b3_acceptance_board_read_image(void *handle, size_t *size);
+int b3_acceptance_board_set_png(void *handle, const void *bytes, size_t size);
+int b3_acceptance_board_replace(void *handle, const char *replacement);
 */
 import "C"
 
@@ -54,4 +63,64 @@ func readMacPasteboardImage(image unsafe.Pointer, size int) ([]byte, error) {
 	clear(raw)
 	C.free(image)
 	return result, nil
+}
+
+type isolatedMacPasteboard struct {
+	handle unsafe.Pointer
+}
+
+func newIsolatedMacPasteboard() *isolatedMacPasteboard {
+	h := C.b3_acceptance_board_create()
+	if h == nil {
+		return nil
+	}
+	return &isolatedMacPasteboard{handle: h}
+}
+
+func (b *isolatedMacPasteboard) close() {
+	if b != nil && b.handle != nil {
+		C.b3_acceptance_board_release(b.handle)
+		b.handle = nil
+	}
+}
+
+func (b *isolatedMacPasteboard) writeSecret(text string, token [16]byte) bool {
+	return C.b3_acceptance_board_write(b.handle, unsafe.Pointer(unsafe.StringData(text)), C.size_t(len(text)), unsafe.Pointer(&token)) != 0
+}
+
+func (b *isolatedMacPasteboard) clearIfOwned(token [16]byte) int {
+	return int(C.b3_acceptance_board_clear(b.handle, unsafe.Pointer(&token)))
+}
+
+func (b *isolatedMacPasteboard) matchesText(expected string) bool {
+	c := C.CString(expected)
+	defer C.free(unsafe.Pointer(c))
+	return C.b3_acceptance_board_matches(b.handle, c) != 0
+}
+
+func (b *isolatedMacPasteboard) isEmpty() bool {
+	return C.b3_acceptance_board_matches(b.handle, nil) != 0
+}
+
+func (b *isolatedMacPasteboard) hasConcealedAndOwner() bool {
+	return C.b3_acceptance_board_has_concealed(b.handle) != 0
+}
+
+func (b *isolatedMacPasteboard) replacePlain(text string) bool {
+	c := C.CString(text)
+	defer C.free(unsafe.Pointer(c))
+	return C.b3_acceptance_board_replace(b.handle, c) != 0
+}
+
+func (b *isolatedMacPasteboard) setPNG(png []byte) bool {
+	if len(png) == 0 {
+		return C.b3_acceptance_board_set_png(b.handle, nil, 0) != 0
+	}
+	return C.b3_acceptance_board_set_png(b.handle, unsafe.Pointer(&png[0]), C.size_t(len(png))) != 0
+}
+
+func (b *isolatedMacPasteboard) readImage() ([]byte, error) {
+	var size C.size_t
+	ptr := C.b3_acceptance_board_read_image(b.handle, &size)
+	return readMacPasteboardImage(ptr, int(size))
 }

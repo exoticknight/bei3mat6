@@ -141,3 +141,16 @@ int b3_acceptance_board_replace(void *handle, const char *replacement) {
         return [board setString:[NSString stringWithUTF8String:replacement] forType:NSPasteboardTypeString];
     }
 }
+
+int b3_acceptance_board_has_concealed(void *handle) {
+    @autoreleasepool {
+        NSPasteboard *board = (NSPasteboard *)handle;
+        NSArray<NSPasteboardItem *> *items = board.pasteboardItems;
+        if (items.count != 1) {
+            return 0;
+        }
+        NSArray<NSPasteboardType> *types = items.firstObject.types;
+        return [types containsObject:@"org.nspasteboard.ConcealedType"] &&
+               [types containsObject:ownerType];
+    }
+}
