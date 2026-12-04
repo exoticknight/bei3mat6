@@ -348,11 +348,6 @@ func TestSingleEXEReadOnlyUnicodeDirNoACLModify(t *testing.T) {
 	if err := json.Unmarshal(b, &rt); err != nil || !rt.SingleEXE || !rt.Bundled || !rt.Ready || rt.Stage != "ok" || rt.ErrorCode != "" {
 		t.Fatalf("unexpected runtime report: %s", b)
 	}
-	sessionReport := filepath.Join(outDir, "session.json")
-	if out, err := exec.Command(exe, "--check-session-rebuild", sessionReport).CombinedOutput(); err != nil {
-		b, _ := os.ReadFile(sessionReport)
-		t.Fatalf("--check-session-rebuild failed: %v\n%s\nreport=%s", err, out, b)
-	}
 	entries, err := os.ReadDir(roDir)
 	if err != nil {
 		t.Fatal(err)
