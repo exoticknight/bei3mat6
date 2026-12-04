@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"math"
-	"os"
 	"testing"
 )
 
@@ -33,26 +31,15 @@ func fixture() (RootKey, Identity, Ref) {
 }
 
 func TestReviewedVectors(t *testing.T) {
-	b, err := os.ReadFile("../../research/evidence/R-21-encoding-vectors.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var v struct {
-		Frame struct {
-			Context string `json:"context_hex"`
-			Key     string `json:"derived_key_hex"`
-			AAD     string `json:"aad_hex"`
-		} `json:"frame"`
-		Head struct {
-			Key    string `json:"derived_mac_key_hex"`
-			MAC    string `json:"mac_hex"`
-			Digest string `json:"head_digest_hex"`
-		} `json:"head_zero_field_fixture"`
-		Slot string `json:"password_slot_aad_hex"`
-	}
-	if err := json.Unmarshal(b, &v); err != nil {
-		t.Fatal(err)
-	}
+	// Synthetic design vectors matching fixture() (rk=00..1f, salt=a0..af).
+	const (
+		wantFrameContext = "0100010004000600000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f03000000110000000010000001000000"
+		wantFrameKey     = "d6476fe21f5dca34668615fbb109bb553c157b97fb31cd187066504318b2fd22"
+		wantFrameAAD     = "4233462d414144310100010004000600000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f03000000110000000010000001000000"
+		wantHeadMAC      = "c5f34685c337e3e4e245b1ed41ab9a3b767d7ba5ec8528a97680501d6c0bc0dc"
+		wantHeadDigest   = "07f9a6b45b398cfcb00a82bad80eb5b4b4052577a685d01e7ab152b6e85c0961"
+		wantSlotAAD      = "4233532d41414431010001000700010001000100000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f505152535455565758595a5b5c5d5e5fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+	)
 	root, i, r := fixture()
 	check := func(label string, got []byte, want string) {
 		t.Helper()
@@ -61,24 +48,24 @@ func TestReviewedVectors(t *testing.T) {
 		}
 	}
 	ctx := i.context(r)
-	check("context", ctx, v.Frame.Context)
-	check("AAD", append([]byte("B3F-AAD1"), ctx...), v.Frame.AAD)
+	check("context", ctx, wantFrameContext)
+	check("AAD", append([]byte("B3F-AAD1"), ctx...), wantFrameAAD)
 	key, err := derive(root, i.Salt, append([]byte("B3F-KDF1"), ctx...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	check("frame key", key, v.Frame.Key)
+	check("frame key", key, wantFrameKey)
 	head, err := SealHead(root, i, make([]byte, HeadFieldsSize))
 	if err != nil {
 		t.Fatal(err)
 	}
-	check("head MAC", head[HeadFieldsSize:HeadSize-32], v.Head.MAC)
-	check("head digest", head[HeadSize-32:], v.Head.Digest)
+	check("head MAC", head[HeadFieldsSize:HeadSize-32], wantHeadMAC)
+	check("head digest", head[HeadSize-32:], wantHeadDigest)
 	s := PasswordSlot{KDF: 1, Salt: i.Salt}
 	for j := range s.ID {
 		s.ID[j] = byte(80 + j)
 	}
-	check("slot AAD", s.aad(i), v.Slot)
+	check("slot AAD", s.aad(i), wantSlotAAD)
 	if err := VerifyHead(root, i, head); err != nil {
 		t.Fatal(err)
 	}

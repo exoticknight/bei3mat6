@@ -106,10 +106,22 @@ func TestSystemLockEventRevokesSessionAndDropsStaleCallbacks(t *testing.T) {
 		onSessionLocked: func() { lockedCalled = true },
 	}
 	defer a.clearSession()
+	waitIdle := func() {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		for a.busy {
+			select {
+			case fn := <-queue:
+				fn()
+			case <-time.After(time.Until(deadline)):
+				t.Fatalf("timed out waiting for UI completion (status=%q)", a.status)
+			}
+		}
+	}
 	a.unlock()
-	runUICompletion(t, a, queue)
+	waitIdle()
 	a.save()
-	runUICompletion(t, a, queue)
+	waitIdle()
 	if !a.ready || a.worker == nil {
 		t.Fatal("expected unlocked session")
 	}
