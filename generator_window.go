@@ -20,7 +20,9 @@ func (a *application) installGeneratorLauncher() (*mygo.Tray, func()) {
 			Click: func(*mygo.MenuItem, *mygo.Window) { a.openGeneratorWindow() },
 		}
 	}
-	mygo.App.Menu().Append(&mygo.MenuItem{Label: "工具", Submenu: []*mygo.MenuItem{menuItem()}})
+	if menu := mygo.App.Menu(); menu != nil {
+		menu.Append(&mygo.MenuItem{Label: "工具", Submenu: []*mygo.MenuItem{menuItem()}})
+	}
 
 	var icon bytes.Buffer
 	if err := png.Encode(&icon, nativeIcons["key-round"].Image(32, 32, color.Black)); err != nil {
