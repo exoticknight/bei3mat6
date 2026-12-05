@@ -1,1 +1,25 @@
+# Enforce LF line endings across Windows, macOS, and Linux.
+* text=auto eol=lf
+
+# Windows batch scripts require CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files and exact-byte fixtures.
+*.kdbx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.exe binary
+*.dll binary
+*.dylib binary
+*.so binary
 evolve/evidence/E-14-windows-desktop/source-exports/firefox-155.csv -text
+
