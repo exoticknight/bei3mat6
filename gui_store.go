@@ -118,14 +118,6 @@ func (a *application) snapshotScope(target string) ([]w.EntryChange, error) {
 		clearChanges(changes)
 		return nil, fmt.Errorf("本次编辑超过 64 MiB，请分批保存")
 	}
-	if target == "" && a.settingsDirty {
-		b, err := r.EncodeAuxiliary(a.state.Systems.Settings, f.SettingsRecord, a.settings)
-		if err != nil {
-			clearChanges(changes)
-			return nil, err
-		}
-		changes = append(changes, w.EntryChange{ID: a.state.Systems.Settings, Kind: f.SettingsRecord, Payload: b})
-	}
 	pendingDeletes := make(map[string]bool, len(a.deleted))
 	for id := range a.deleted {
 		pendingDeletes[fmt.Sprintf("%x", draftID(id))] = true
@@ -168,7 +160,6 @@ func (a *application) markSaved() {
 		a.known[e.ID] = true
 	}
 	a.deleted = map[string]bool{}
-	a.settingsDirty = false
 	a.draftIDs = map[string]bool{}
 	a.draftOrigins = nil
 	a.baseUpdated = map[string]int64{}

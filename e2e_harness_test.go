@@ -22,12 +22,11 @@ func newE2ESession(t *testing.T, workerPath string) *e2eSession {
 	posts := make(chan func(), 128)
 	app := &application{
 		workerPath:      workerPath,
-		filter:          "全部条目",
-		deleted:         map[string]bool{},
-		kdf:             1,
 		appearance:      "light",
 		preferencesPath: filepath.Join(t.TempDir(), "prefs.json"),
 		postUI:          func(fn func()) { posts <- fn },
+		sessionState:    sessionState{deleted: map[string]bool{}, kdf: 1},
+		navState:        navState{filter: "全部条目"},
 	}
 	tester := ui.NewTester(app.view, 1280, 800)
 	s := &e2eSession{t: t, app: app, tester: tester, posts: posts}

@@ -19,21 +19,23 @@ func (a *application) recoveredDeletionView(c *ui.Context) {
 	if len(a.deleted) == 0 {
 		return
 	}
-	ui.Column(c).Padding(10, 24).Gap(8).Background(a.palette.warningBG).Children(func() {
+	p := a.palette
+	ui.Column(c).Padding(10, 20).Gap(8).Background(p.warningBG).Border(1, p.warningBorder).BorderWidth(0, 0, 1, 0).Children(func() {
 		for id := range a.deleted {
-			ui.Row(c.Key(id)).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "草稿中的待删除资料 · "+id[:8]).Grow(1)
-				if ui.Button(c, "撤销删除").Clicked() {
+			target := id
+			ui.Row(c.Key(target)).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "草稿中的待删除资料 · "+target[:8]).FontSize(13).TextColor(p.warning).Grow(1)
+				if svCompactButton(c, "撤销删除").Clicked() {
 					if a.busy || a.dialogOpen {
 						return
 					}
-					if a.waitForDraft(func() { a.undoRecoveredDeletion(id) }) {
+					if a.waitForDraft(func() { a.undoRecoveredDeletion(target) }) {
 						return
 					}
-					a.undoRecoveredDeletion(id)
+					a.undoRecoveredDeletion(target)
 				}
-				if ui.Button(c, "移入回收站").Clicked() {
-					a.trashRecoveredEntry(id)
+				if svCompactButton(c, "移入回收站").TextColor(p.danger).Clicked() {
+					a.trashRecoveredEntry(target)
 				}
 			})
 		}
@@ -196,6 +198,29 @@ func (a *application) waitForDraft(next func()) bool {
 	return true
 }
 
+func (a *application) mutateEntry(e *entry, mutate func(*entry), extraChanges func(*entry) []w.EntryChange, success string, done func()) {
+	v := duplicateEntry(e)
+	mutate(v)
+	v.Updated = max(v.Created, time.Now().UnixMilli())
+	v.changed = true
+	_, payload, err := prepareEntry(v)
+	if err != nil {
+		a.status = err.Error()
+		return
+	}
+	id, err := entryID(e.ID)
+	if err != nil {
+		clear(payload)
+		a.status = err.Error()
+		return
+	}
+	changes := []w.EntryChange{{ID: id, Payload: payload, KeepSecrets: v.keepSecrets, Merge: v.needsEntryMerge()}}
+	if extraChanges != nil {
+		changes = append(changes, extraChanges(v)...)
+	}
+	a.commitOperation(changes, e.ID, success, done)
+}
+
 func (a *application) toggleFavorite(e *entry) {
 	if a.busy || a.dialogOpen || a.editing || !a.ready {
 		return
@@ -214,22 +239,7 @@ func (a *application) toggleFavorite(e *entry) {
 	if a.confirmDiscardDependents(e.ID, func() { a.toggleFavorite(e) }) {
 		return
 	}
-	v := duplicateEntry(e)
-	v.Favorite = !v.Favorite
-	v.Updated = max(v.Created, time.Now().UnixMilli())
-	v.changed = true
-	_, payload, err := prepareEntry(v)
-	if err != nil {
-		a.status = err.Error()
-		return
-	}
-	id, err := entryID(e.ID)
-	if err != nil {
-		clear(payload)
-		a.status = err.Error()
-		return
-	}
-	a.commitOperation([]w.EntryChange{{ID: id, Payload: payload, KeepSecrets: v.keepSecrets, Merge: v.needsEntryMerge()}}, e.ID, "已更新收藏", nil)
+	a.mutateEntry(e, func(v *entry) { v.Favorite = !v.Favorite }, nil, "已更新收藏", nil)
 }
 
 func (a *application) toggleArchive(e *entry) {
@@ -250,27 +260,11 @@ func (a *application) toggleArchive(e *entry) {
 	if a.confirmDiscardDependents(e.ID, func() { a.toggleArchive(e) }) {
 		return
 	}
-	v := duplicateEntry(e)
-	v.Archived = !v.Archived
-	v.Updated = max(v.Created, time.Now().UnixMilli())
-	v.changed = true
-	_, payload, err := prepareEntry(v)
-	if err != nil {
-		a.status = err.Error()
-		return
-	}
-	id, err := entryID(e.ID)
-	if err != nil {
-		clear(payload)
-		a.status = err.Error()
-		return
-	}
 	msg := "已归档"
-	if !v.Archived {
+	if e.Archived {
 		msg = "已取消归档"
 	}
-	a.commitOperation([]w.EntryChange{{ID: id, Payload: payload, KeepSecrets: v.keepSecrets, Merge: v.needsEntryMerge()}}, e.ID, msg, func() {
-		a.moreMenu = false
+	a.mutateEntry(e, func(v *entry) { v.Archived = !v.Archived }, nil, msg, func() {
 		a.confirmDelete = false
 	})
 }
@@ -289,29 +283,15 @@ func (a *application) trashEntry(e *entry) {
 	if a.confirmDiscardDependents(e.ID, func() { a.trashEntry(e) }) {
 		return
 	}
-	v := duplicateEntry(e)
-	now := max(v.Created, time.Now().UnixMilli())
-	v.TrashedAt = now
-	v.Updated = now
-	v.changed = true
-	_, payload, err := prepareEntry(v)
-	if err != nil {
-		a.status = err.Error()
-		return
-	}
-	id, err := entryID(e.ID)
-	if err != nil {
-		clear(payload)
-		a.status = err.Error()
-		return
-	}
-	changes := []w.EntryChange{{ID: id, Payload: payload, KeepSecrets: v.keepSecrets, Merge: v.needsEntryMerge()}}
-	draft := draftID(e.ID)
-	if a.draftIDs[fmt.Sprintf("%x", draft)] {
-		changes = append(changes, w.EntryChange{ID: draft, Delete: true})
-	}
-	a.commitOperation(changes, e.ID, "已移入回收站", func() {
-		a.moreMenu = false
+	a.mutateEntry(e, func(v *entry) {
+		v.TrashedAt = max(v.Created, time.Now().UnixMilli())
+	}, func(_ *entry) []w.EntryChange {
+		draft := draftID(e.ID)
+		if a.draftIDs[fmt.Sprintf("%x", draft)] {
+			return []w.EntryChange{{ID: draft, Delete: true}}
+		}
+		return nil
+	}, "已移入回收站", func() {
 		a.confirmDelete = false
 	})
 }
@@ -329,23 +309,7 @@ func (a *application) restoreTrashedEntry(e *entry) {
 	if a.confirmDiscardDependents(e.ID, func() { a.restoreTrashedEntry(e) }) {
 		return
 	}
-	v := duplicateEntry(e)
-	v.TrashedAt = 0
-	v.Updated = max(v.Created, time.Now().UnixMilli())
-	v.changed = true
-	_, payload, err := prepareEntry(v)
-	if err != nil {
-		a.status = err.Error()
-		return
-	}
-	id, err := entryID(e.ID)
-	if err != nil {
-		clear(payload)
-		a.status = err.Error()
-		return
-	}
-	a.commitOperation([]w.EntryChange{{ID: id, Payload: payload, KeepSecrets: v.keepSecrets, Merge: v.needsEntryMerge()}}, e.ID, "已从回收站还原", func() {
-		a.moreMenu = false
+	a.mutateEntry(e, func(v *entry) { v.TrashedAt = 0 }, nil, "已从回收站还原", func() {
 		a.confirmDelete = false
 	})
 }
@@ -429,7 +393,7 @@ func (a *application) emptyTrash() {
 				delete(a.draftOrigins, id)
 			}
 			a.recomputeDirty()
-			a.selected, a.focusDetail, a.confirmDelete, a.confirmEmptyTrash, a.moreMenu = "", false, false, false, false
+			a.selected, a.focusDetail, a.confirmDelete, a.confirmEmptyTrash = "", false, false, false
 			a.status = fmt.Sprintf("已彻底删除回收站中的 %d 条资料", len(ids))
 		})
 	}()
@@ -536,7 +500,7 @@ func (a *application) deleteEntry(e *entry) {
 				}
 			}
 		}
-		a.selected, a.confirmDelete, a.moreMenu = "", false, false
+		a.selected, a.confirmDelete = "", false
 	})
 }
 
@@ -554,7 +518,6 @@ func (a *application) saveSecuritySettings(next r.Settings) {
 	}
 	a.commitOperation([]w.EntryChange{{ID: a.state.Systems.Settings, Kind: f.SettingsRecord, Payload: b}}, "", "安全设置已保存", func() {
 		a.settings = next
-		a.settingsDirty = false
 		a.recomputeDirty()
 	})
 }
@@ -712,21 +675,22 @@ func (a *application) confirmDiscardDependents(target string, proceed func()) bo
 }
 
 func (a *application) discardDependentsView(c *ui.Context) {
+	p := a.palette
 	deps := a.dependentUnsavedEntries(a.confirmDiscardTarget)
 	a.taskScreen(c, "丢弃未保存副本？", func() {
-		ui.Text(c, fmt.Sprintf("变更此资料会使 %d 条依赖原秘密的未保存草稿副本失效，继续后将丢弃这些未保存副本。", len(deps))).TextColor(c.Theme().Warning)
+		ui.Text(c, fmt.Sprintf("变更此资料会使 %d 条依赖原秘密的未保存草稿副本失效，继续后将丢弃这些未保存副本。", len(deps))).TextColor(p.warning)
 		for i, dep := range deps {
 			if i >= 5 {
 				break
 			}
-			ui.Text(c, dep.Title).TextColor(muted)
+			ui.Text(c, dep.Title).TextColor(p.muted)
 		}
 	}, func() {
-		if ui.Button(c, "返回").Label("取消并保留未保存副本").Clicked() {
+		if svButton(c, "返回").Label("取消并保留未保存副本").Clicked() {
 			a.confirmDiscardTarget = ""
 			a.confirmDiscardNext = nil
 		}
-		if ui.PrimaryButton(c, "确认丢弃并继续").Clicked() {
+		if svPrimaryButton(c, "确认丢弃并继续").Clicked() {
 			a.executeDiscardDependents()
 		}
 	})

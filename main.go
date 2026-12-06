@@ -41,125 +41,163 @@ type entry struct {
 	urlRowKeys                        []uint64
 	urlNextKey                        uint64
 }
-type application struct {
-	summariesLoading, summariesIncomplete                          bool
-	cancelSummaryScan                                              context.CancelFunc
-	restoreSerial                                                  uint64
-	draftOrigins                                                   map[string]string
-	local                                                          localPreferences
-	preferencesPath                                                string
-	dialogOpen, focusVaultPicker, savingInline                     bool
-	restoreClient                                                  *vaultworker.Client
-	restoreState                                                   vaultworker.State
-	restoreSource                                                  string
-	restoring                                                      bool
-	afterDraftAction                                               func()
-	sealingDraftCopies                                             bool
-	confirmDiscardTarget, discardDependentsConfirmed               string
-	confirmDiscardNext                                             func()
-	confirmStaleDrafts, staleDraftFork                             bool
-	toolStep                                                       int
-	entryAdvanced                                                  bool
-	textExportID                                                   string
-	transferDetails                                                bool
-	completedCount                                                 int
-	customAuto, customClip                                         bool
-	failureDetails, importChecked, toolCompleted, recoveryAdvanced bool
-	completedAction, completedPath                                 string
+type sessionState struct {
+	worker                                *vaultworker.Client
+	state                                 vaultworker.State
+	cancel                                context.CancelFunc
+	generation                            uint64
+	ready, busy, savingInline             bool
+	dialogOpen, allowClose                bool
+	dirty, synthetic                      bool
+	pending                               string
+	kdf                                   uint16
+	entries                               []*entry
+	deleted                               map[string]bool
+	known                                 map[string]bool
+	baseUpdated                           map[string]int64
+	summariesLoading, summariesIncomplete bool
+	cancelSummaryScan                     context.CancelFunc
+	lastActivity                          time.Time
+}
 
-	editing, newEditing, focusDetail, moreMenu, vaultMenu bool
-	editOriginal                                          *entry
-	recent                                                []string
-	appearance                                            string
-	toolSection                                           string
-	sortOrder                                             string
-	systemDark                                            func() bool
-	palette                                               visualPalette
-	shown                                                 map[string]bool
+type welcomeState struct {
+	creating, recoveryMode, recoveryConsent, recoveryAdvanced bool
+	masterPassword, confirmation                              string
+	focusVaultPicker                                          bool
+	formShown                                                 map[string]bool
+	restoreClient                                             *vaultworker.Client
+	restoreState                                              vaultworker.State
+	restoreSource                                             string
+	restoring                                                 bool
+	restoreSerial                                             uint64
+}
 
-	clipboardTimer                                                     *time.Timer
-	clipboardSequence                                                  uint64
-	pendingClipboardToken                                              string
-	systemLockUnavailable                                              bool
-	clip                                                               secretClipboardController
-	editLinks                                                          bool
-	linkQuery                                                          string
+type editorState struct {
+	editing, newEditing bool
+	editOriginal        *entry
+	editLinks           bool
+	linkQuery           string
+	entryAdvanced       bool
+}
+
+type draftState struct {
+	lastEdit                                         time.Time
+	draftEdit, draftAttemptedEdit                    uint64
+	draftSaving, lockAfterDraft, sealingDraftCopies  bool
+	afterDraftAction                                 func()
+	draftIDs                                         map[string]bool
+	draftOrigins                                     map[string]string
+	recoveredDrafts                                  []storedDraft
+	draftPrompt                                      bool
+	confirmStaleDrafts, staleDraftFork               bool
+	confirmDiscardTarget, discardDependentsConfirmed string
+	confirmDiscardNext                               func()
+}
+
+type detailState struct {
+	detailLoading                      bool
+	detailError                        string
+	detailSerial                       uint64
+	shown                              map[string]bool
+	secretValues                       map[string]string
+	secretExpiry                       map[string]time.Time
+	pendingSecretCopy                  string
+	otpCurrent, otpNext, otpProfile    string
+	otpEnd                             int64
+	otpLoading                         bool
+	historyOpen                        bool
+	historySecretKey, historySecretVal string
+	historySecretExp                   time.Time
+	urlPreviewOpen                     bool
+}
+
+type navState struct {
+	selected, filter, query, sortOrder string
+	focusDetail                        bool
+	recent                             []string
+	tagsExpanded                       bool
+	activeTag                          string
+	settingsPage, toolsPage            bool
+	settingsTab, dataTab               int
+	auditFilter                        string
+	drawerOpen, focusSearch            bool
+}
+
+type modalState struct {
+	confirmDelete            bool
+	confirmEmptyTrash        bool
+	confirmRestoreHistory    bool
+	confirmRestoreHistoryIdx int
+}
+
+type toolsState struct {
+	toolSection                                                        string
+	toolAction, toolPassword, toolNew, toolConfirm, toolPath, toolCode string
+	toolStep                                                           int
+	toolCompleted, failureDetails, transferDetails, importChecked      bool
+	completedAction, completedPath, textExportID                       string
+	completedCount                                                     int
 	importEntries                                                      []*entry
 	importBlobs                                                        []wire.TransferBlob
 	importOnePuxReport                                                 wire.OnePuxReport
 	importDroppedLinks, importDroppedAttachments                       int
 	importUnavailableHistory                                           int
-	worker                                                             *vaultworker.Client
-	state                                                              vaultworker.State
-	cancel                                                             context.CancelFunc
-	generation                                                         uint64
-	ready, busy, creating, allowClose                                  bool
-	masterPassword, confirmation, pending, lastCopied                  string
-	entries                                                            []*entry
-	deleted                                                            map[string]bool
-	known                                                              map[string]bool
-	selected, filter, query, status, path, workerPath                  string
-	dirty, confirmDelete, confirmEmptyTrash, choosingKind, synthetic   bool
-	kdf                                                                uint16
-	win                                                                *mygo.Window
-	postUI                                                             func(func())
-	onSessionLocked                                                    func()
-	detailLoading                                                      bool
-	detailError                                                        string
-	detailSerial                                                       uint64
-	secretValues                                                       map[string]string
-	secretExpiry                                                       map[string]time.Time
-	pendingSecretCopy                                                  string
-	otpCurrent, otpNext                                                string
-	otpProfile                                                         string
-	otpEnd                                                             int64
-	otpLoading                                                         bool
-	settings                                                           recordcodec.Settings
-	settingsDirty                                                      bool
-	settingsPage, toolsPage                                            bool
-	autoSeconds, clipSeconds                                           string
-	lastActivity, lastEdit                                             time.Time
-	draftEdit, draftAttemptedEdit                                      uint64
-	draftSaving, saveQueued, lockAfterDraft                            bool
-	afterDraftSave                                                     string
-	draftIDs                                                           map[string]bool
-	baseUpdated                                                        map[string]int64
-	recoveredDrafts                                                    []storedDraft
-	draftPrompt                                                        bool
-	toolAction, toolPassword, toolNew, toolConfirm, toolPath, toolCode string
-	recoveryMode                                                       bool
-	recoveryConsent                                                    bool
-	gen                                                                generatorState
-	formGenerator                                                      generatorState
-	generatorWindow                                                    *mygo.Window
-	generatedClipboardUsed                                             bool
-	historyOpen                                                        bool
-	historySecretKey, historySecretVal                                 string
-	historySecretExp                                                   time.Time
-	attach                                                             attachmentState
-	audit                                                              auditState
-	qr                                                                 qrState
-	capture screenCaptureState
+}
 
-	// Steel Vault UI state (never holds plaintext secrets).
-	statusLevel    statusLevel
-	toasts         []toastMessage
-	toastSeq       uint64
-	copiedKey      string
-	copiedUntil    time.Time
-	tagsExpanded   bool
-	activeTag      string
-	auditFilter    string
-	settingsTab    int
-	dataTab        int
-	urlPreviewOpen bool
-	focusSearch               bool
-	drawerOpen                bool
-	sidebarWidth              float32
-	listWidth                 float32
-	formShown                 map[string]bool
-	confirmRestoreHistory     bool
-	confirmRestoreHistoryIdx  int
+type settingsUIState struct {
+	settings                 recordcodec.Settings
+	autoSeconds, clipSeconds string
+	customAuto, customClip   bool
+}
+
+type uiFeedbackState struct {
+	status      string
+	statusLevel statusLevel
+	toasts      []toastMessage
+	toastSeq    uint64
+	copiedKey   string
+	copiedUntil time.Time
+}
+
+type application struct {
+	// Process & runtime host wiring (persists across lock/unlock within one process).
+	path, workerPath       string
+	preferencesPath        string
+	local                  localPreferences
+	appearance             string
+	systemDark             func() bool
+	palette                visualPalette
+	win                    *mygo.Window
+	postUI                 func(func())
+	onSessionLocked        func()
+	systemLockUnavailable  bool
+	clip                   secretClipboardController
+	clipboardTimer         *time.Timer
+	clipboardSequence      uint64
+	lastCopied             string
+	pendingClipboardToken  string
+	generatorWindow        *mygo.Window
+	generatedClipboardUsed bool
+
+	// Session-scoped embedded state groups (reset cleanly in clearSession).
+	sessionState
+	welcomeState
+	editorState
+	draftState
+	detailState
+	navState
+	modalState
+	toolsState
+	settingsUIState
+	uiFeedbackState
+
+	// Feature-scoped named state groups.
+	gen           generatorState
+	formGenerator generatorState
+	attach        attachmentState
+	audit         auditState
+	qr            qrState
+	capture       screenCaptureState
 }
 
 func (a *application) current() *entry {
@@ -201,7 +239,7 @@ func (a *application) add(kind string) {
 	}
 	a.selected, a.query = e.ID, ""
 	a.hideSecrets()
-	a.confirmDelete, a.choosingKind = false, false
+	a.confirmDelete = false
 	a.touch(e)
 	a.notify(statusInfo, "已新建"+kindName(kind)+"，保存后写入资料库")
 }
@@ -479,7 +517,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	a := &application{workerPath: exe, filter: "全部条目", deleted: map[string]bool{}, kdf: 1}
+	a := &application{
+		workerPath:   exe,
+		sessionState: sessionState{deleted: map[string]bool{}, kdf: 1},
+		navState:     navState{filter: "全部条目"},
+	}
 	if !inAppCheck {
 		a.loadLocalPreferences()
 	}

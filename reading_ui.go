@@ -242,11 +242,10 @@ func (a *application) beginEditing(e *entry) {
 	a.newEditing = false
 	a.editing = true
 	a.hideSecrets()
-	a.moreMenu = false
 }
 
 func (a *application) recomputeDirty() {
-	a.dirty = a.settingsDirty || len(a.deleted) > 0 || len(a.draftIDs) > 0
+	a.dirty = len(a.deleted) > 0 || len(a.draftIDs) > 0
 	for _, e := range a.entries {
 		a.dirty = a.dirty || e.changed
 	}
@@ -307,7 +306,6 @@ func (a *application) performNavigation(action string) {
 	}
 	a.editing, a.newEditing, a.editOriginal = false, false, nil
 	a.hideSecrets()
-	a.moreMenu = false
 	a.confirmDelete = false
 	a.confirmEmptyTrash = false
 	a.confirmRestoreHistory = false

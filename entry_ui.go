@@ -420,3 +420,110 @@ func formatCode(code string) string {
 func (e *entry) needsEntryMerge() bool {
 	return e.keepSecrets != 0 || e.savedStamp != ""
 }
+
+func (a *application) linksEditor(c *ui.Context, e *entry) {
+	p := a.palette
+	title := "关联资料"
+	if len(e.Links) > 0 {
+		title = fmt.Sprintf("关联资料 (%d)", len(e.Links))
+	}
+	toggleText := "选择关联"
+	if a.editLinks {
+		toggleText = "完成选择"
+	}
+	svFormSection(c, p, "link", title, func() {
+		if svCompactButton(c, toggleText).Clicked() {
+			a.editLinks = !a.editLinks
+		}
+	}, func() {
+		if !a.editLinks {
+			if len(e.Links) == 0 {
+				ui.Text(c, "暂未关联其他资料，可点击右上角「选择关联」建立跳转关系。").FontSize(12).TextColor(p.tertiary)
+				return
+			}
+			removeIdx := -1
+			ui.Row(c).Gap(8).Wrap().Children(func() {
+				for i, id := range e.Links {
+					titleText := "资料已不存在"
+					kind := "text"
+					for _, candidate := range a.entries {
+						if candidate.ID == id {
+							titleText = candidate.Title
+							kind = candidate.Kind
+							break
+						}
+					}
+					idx := i
+					b := ui.ButtonBase(c.Key("edit-link-"+id)).Padding(5, 10).Gap(6).Radius(999).Background(p.accentSoft).Border(1, p.infoBorder).TextColor(p.accent).Label("解除关联 " + titleText).Cursor(ui.CursorPointer)
+					b.Children(func() {
+						nativeIcon(c, kindIcon(kind), 12)
+						ui.Text(c, titleText).FontSize(12).Bold()
+						nativeIcon(c, "close", 12)
+					})
+					if b.Clicked() {
+						removeIdx = idx
+					}
+				}
+			})
+			if removeIdx >= 0 {
+				e.Links = append(e.Links[:removeIdx], e.Links[removeIdx+1:]...)
+				a.touch(e)
+			}
+			return
+		}
+		svInput(c, &a.linkQuery).Placeholder("按标题搜索可关联的资料").Label("搜索关联条目")
+		ui.Scroll(c).Height(180).Children(func() {
+			ui.Column(c).Gap(6).AlignItems(ui.Stretch).Children(func() {
+				count := 0
+				for _, other := range a.entries {
+					if other.ID == e.ID || !strings.Contains(strings.ToLower(other.Title), strings.ToLower(a.linkQuery)) {
+						continue
+					}
+					found := -1
+					for i, id := range e.Links {
+						if id == other.ID {
+							found = i
+							break
+						}
+					}
+					if other.TrashedAt > 0 && found < 0 {
+						continue
+					}
+					if count >= 50 {
+						ui.Text(c, "请继续搜索缩小范围").FontSize(12).TextColor(p.muted)
+						break
+					}
+					count++
+					checked := found >= 0
+					ui.Row(c.Key("pick-link-"+other.ID)).Gap(8).AlignItems(ui.Center).Children(func() {
+						if svCheckbox(c.Key(other.ID), &checked, other.Title).Grow(1).Changed() {
+							if checked {
+								e.Links = append(e.Links, other.ID)
+							} else {
+								e.Links = append(e.Links[:found], e.Links[found+1:]...)
+							}
+							a.touch(e)
+						}
+						svBadge(c, kindName(other.Kind), p.muted, p.surface, p.line)
+					})
+				}
+				if count == 0 {
+					ui.Text(c, "没有可匹配的资料").FontSize(12).TextColor(p.tertiary)
+				}
+			})
+		})
+	})
+}
+
+func (a *application) removeIncomingLinks(id string) {
+	for _, e := range a.entries {
+		for i := 0; i < len(e.Links); {
+			if e.Links[i] == id {
+				e.Links = append(e.Links[:i], e.Links[i+1:]...)
+				a.touch(e)
+			} else {
+				i++
+			}
+		}
+	}
+}

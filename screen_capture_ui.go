@@ -63,7 +63,6 @@ func (a *application) acquireScreenCapture(e *entry, take func(context.Context) 
 	}
 	a.clearScreenCapture()
 	a.hideSecrets()
-	a.vaultMenu = false
 	a.status = "拖动鼠标框选屏幕区域，按 Esc 取消"
 	if e != nil {
 		a.capture.target = e.ID

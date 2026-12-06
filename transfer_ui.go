@@ -237,7 +237,7 @@ func (a *application) confirmImport() {
 	if len(a.importEntries) == 0 {
 		return
 	}
-	batch := &application{entries: a.importEntries}
+	batch := &application{sessionState: sessionState{entries: a.importEntries}}
 	changes, err := batch.snapshotChanges()
 	if err != nil {
 		a.status = "无法导入：" + err.Error()

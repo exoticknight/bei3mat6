@@ -22,9 +22,7 @@ func (a *application) saveThen(after string) {
 	if a.blockWritesDuringSummaryScan() {
 		return
 	}
-	if a.draftSaving {
-		a.saveQueued = true
-		a.afterDraftSave = after
+	if a.waitForDraft(func() { a.saveThen(after) }) {
 		return
 	}
 	if a.busy || a.dialogOpen || !a.ready {
@@ -167,30 +165,12 @@ func (a *application) clearSession() {
 		a.cancelSummaryScan()
 		a.cancelSummaryScan = nil
 	}
-	a.summariesLoading, a.summariesIncomplete = false, false
 	a.closeRestoreSource()
-	a.restoring = false
-	a.editOriginal = nil
-	a.editing = false
-	a.newEditing = false
-	a.recent = nil
-	a.moreMenu = false
-	a.vaultMenu = false
-	a.focusDetail = false
-	a.generation++
 	if a.clipboardTimer != nil {
 		a.clipboardTimer.Stop()
 		a.clipboardTimer = nil
 	}
 	a.clipboardSequence++
-	a.linkQuery = ""
-	a.editLinks = false
-	a.toolAction = ""
-	a.autoSeconds = ""
-	a.clipSeconds = ""
-	a.lastActivity = time.Time{}
-	a.lastEdit = time.Time{}
-	a.draftEdit, a.draftAttemptedEdit = 0, 0
 	if a.cancel != nil {
 		a.cancel()
 		a.cancel = nil
@@ -199,8 +179,10 @@ func (a *application) clearSession() {
 		a.worker.Close()
 		a.worker = nil
 	}
+
+	nextGen := a.generation + 1
 	if a.win != nil {
-		_, busy, pendingHex := a.clip.RevokeSession(a.generation)
+		_, busy, pendingHex := a.clip.RevokeSession(nextGen)
 		if busy {
 			a.pendingClipboardToken = pendingHex
 		} else {
@@ -210,68 +192,60 @@ func (a *application) clearSession() {
 		mygo.Clipboard.Clear()
 	}
 	a.lastCopied = ""
-	a.masterPassword = ""
-	a.confirmation = ""
-	a.entries = nil
-	a.selected = ""
-	a.query = ""
-	a.hideSecrets()
-	a.confirmDelete = false
-	a.choosingKind = false
-	a.dirty = false
-	a.busy = false
-	a.savingInline = false
-	a.dialogOpen = false
-	a.ready = false
-	a.pending = ""
-	a.deleted = map[string]bool{}
-	a.known = map[string]bool{}
-	a.state = vaultworker.State{}
-	a.settings = defaultSettings()
-	a.settingsDirty = false
-	a.settingsPage = false
-	a.toolsPage = false
-	a.toolPassword = ""
-	a.toolNew = ""
-	a.toolConfirm = ""
-	a.toolCode = ""
-	a.toolPath = ""
-	a.recoveryConsent = false
-	a.draftIDs = nil
-	a.draftOrigins = nil
-	a.baseUpdated = nil
-	a.recoveredDrafts = nil
-	a.draftPrompt = false
-	a.draftSaving = false
-	a.saveQueued = false
-	a.lockAfterDraft = false
-	a.afterDraftAction = nil
-	a.sealingDraftCopies = false
-	a.confirmDiscardTarget = ""
-	a.discardDependentsConfirmed = ""
-	a.confirmDiscardNext = nil
-	a.confirmStaleDrafts = false
-	a.staleDraftFork = false
-	a.recoveryMode = false
+
 	a.clearImportPreview()
 	a.clearAttachmentState()
 	a.clearAuditState()
 	a.clearQRState()
-	a.toolCompleted = false
-	a.completedAction = ""
-	a.completedPath = ""
-	a.failureDetails = false
-	a.transferDetails = false
-	a.textExportID = ""
-	a.formShown = nil
-	a.confirmRestoreHistory = false
-	a.confirmRestoreHistoryIdx = 0
-	a.entryAdvanced = false
 	a.clearGeneratorHistory()
+
+	// Preserve cross-session host flags; structurally zero all session-scoped state groups.
+	synthetic, kdf, creating := a.synthetic, a.kdf, a.creating
+	nextDetailSerial := a.detailSerial + 1
+	a.sessionState = sessionState{
+		generation: nextGen,
+		synthetic:  synthetic,
+		kdf:        kdf,
+		deleted:    map[string]bool{},
+		known:      map[string]bool{},
+	}
+	a.welcomeState = welcomeState{creating: creating}
+	a.editorState = editorState{}
+	a.draftState = draftState{}
+	a.detailState = detailState{detailSerial: nextDetailSerial}
+	a.navState = navState{filter: "全部条目"}
+	a.modalState = modalState{}
+	a.toolsState = toolsState{}
+	a.settingsUIState = settingsUIState{settings: defaultSettings()}
+	a.copiedKey = ""
+	a.copiedUntil = time.Time{}
+
 	if captureWindowHidden && a.win != nil && a.onSessionLocked == nil {
 		a.win.Show()
 	}
 }
+
+func (a *application) lockWithDraftFlush(busyMsg, cleanMsg string) {
+	if a.busy {
+		if !a.lockAfterDraft {
+			a.finish("lock")
+			a.status = busyMsg
+		}
+		return
+	}
+	if a.draftSaving {
+		a.lockAfterDraft = true
+		a.busy = true
+		return
+	}
+	if a.dirty {
+		a.saveDraft(true)
+		return
+	}
+	a.finish("lock")
+	a.status = cleanMsg
+}
+
 func (a *application) handleSystemLockEvent(reason string) {
 	hadGenerator := a.generatorWindow != nil || a.formGenerator.open
 	a.closeGeneratorWindow()
@@ -288,24 +262,7 @@ func (a *application) handleSystemLockEvent(reason string) {
 		return
 	}
 	a.hideSecrets()
-	if a.busy {
-		if !a.lockAfterDraft {
-			a.finish("lock")
-			a.status = "系统已锁定或休眠，已撤销会话；被中断的操作请重开后核对"
-		}
-		return
-	}
-	if a.draftSaving {
-		a.lockAfterDraft = true
-		a.busy = true
-		return
-	}
-	if a.dirty {
-		a.saveDraft(true)
-		return
-	}
-	a.finish("lock")
-	a.status = "系统已锁定或休眠，密码库已自动锁定"
+	a.lockWithDraftFlush("系统已锁定或休眠，已撤销会话；被中断的操作请重开后核对", "系统已锁定或休眠，密码库已自动锁定")
 }
 func (a *application) finish(action string) {
 	if strings.HasPrefix(action, "ui:") {
@@ -607,7 +564,7 @@ func (a *application) welcomeView(c *ui.Context) {
 						b.Children(func() {
 							ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 								ui.Text(c, name).Bold().SingleLine()
-								ui.Text(c, path).FontSize(11).TextColor(muted).SingleLine()
+								ui.Text(c, path).FontSize(11).TextColor(a.palette.muted).SingleLine()
 							})
 						})
 						if b.Clicked() {

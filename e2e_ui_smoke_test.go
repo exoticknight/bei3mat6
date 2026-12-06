@@ -18,12 +18,16 @@ func testApplication(t *testing.T) *application {
 	entries[0].Tags = []string{"work", "dev"}
 	entries[0].Links = []string{entries[1].ID}
 	return &application{
-		ready:    true,
-		entries:  entries,
-		selected: entries[0].ID,
-		filter:   "全部条目",
-		deleted:  map[string]bool{},
-		known:    map[string]bool{entries[0].ID: true},
+		sessionState: sessionState{
+			ready:   true,
+			entries: entries,
+			deleted: map[string]bool{},
+			known:   map[string]bool{entries[0].ID: true},
+		},
+		navState: navState{
+			selected: entries[0].ID,
+			filter:   "全部条目",
+		},
 	}
 }
 
@@ -114,7 +118,11 @@ func TestE2E_UISmokeAllViews(t *testing.T) {
 	savePreviewPNG(t, renderDir, "09-narrow-light.png", a.view, 760, 650)
 
 	// Verify welcome view renders cleanly.
-	welcome := &application{filter: "全部条目", deleted: map[string]bool{}, appearance: "light"}
+	welcome := &application{
+		appearance:   "light",
+		sessionState: sessionState{deleted: map[string]bool{}},
+		navState:     navState{filter: "全部条目"},
+	}
 	ui.NewTester(welcome.view, 1000, 650).Frame()
 	savePreviewPNG(t, renderDir, "08-welcome-light.png", welcome.view, 1000, 650)
 

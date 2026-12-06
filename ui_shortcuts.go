@@ -58,12 +58,6 @@ func (a *application) handleShortcuts(c *ui.Context) {
 			a.confirmEmptyTrash = false
 		case a.confirmRestoreHistory:
 			a.confirmRestoreHistory = false
-		case a.vaultMenu:
-			a.vaultMenu = false
-		case a.moreMenu:
-			a.moreMenu = false
-		case a.choosingKind:
-			a.choosingKind = false
 		case a.gen.open:
 			a.gen.open = false
 		case a.editing:

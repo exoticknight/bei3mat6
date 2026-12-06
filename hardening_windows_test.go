@@ -96,14 +96,11 @@ func TestSystemLockEventRevokesSessionAndDropsStaleCallbacks(t *testing.T) {
 	a := &application{
 		workerPath:      exe,
 		path:            filepath.Join(t.TempDir(), "syslock.b3vault"),
-		creating:        true,
-		kdf:             1,
-		synthetic:       true,
-		masterPassword:  password,
-		confirmation:    password,
-		filter:          "全部条目",
 		postUI:          func(fn func()) { queue <- fn },
 		onSessionLocked: func() { lockedCalled = true },
+		sessionState:    sessionState{kdf: 1, synthetic: true},
+		welcomeState:    welcomeState{creating: true, masterPassword: password, confirmation: password},
+		navState:        navState{filter: "全部条目"},
 	}
 	defer a.clearSession()
 	waitIdle := func() {
@@ -147,15 +144,12 @@ func TestSystemLockDuringInFlightUnlockAbortsAndNeverUnlocks(t *testing.T) {
 	const password = "Inflight-lock-synthetic-password-2026"
 	path := filepath.Join(t.TempDir(), "inflight.b3vault")
 	a := &application{
-		workerPath:     exe,
-		path:           path,
-		creating:       true,
-		kdf:            1,
-		synthetic:      true,
-		masterPassword: password,
-		confirmation:   password,
-		filter:         "全部条目",
-		postUI:         func(fn func()) { queue <- fn },
+		workerPath:   exe,
+		path:         path,
+		postUI:       func(fn func()) { queue <- fn },
+		sessionState: sessionState{kdf: 1, synthetic: true},
+		welcomeState: welcomeState{creating: true, masterPassword: password, confirmation: password},
+		navState:     navState{filter: "全部条目"},
 	}
 	defer a.clearSession()
 	a.unlock()
