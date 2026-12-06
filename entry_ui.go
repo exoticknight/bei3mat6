@@ -57,7 +57,10 @@ func newEntry(kind string) (*entry, error) {
 func entrySubtitle(e *entry) string {
 	switch e.Kind {
 	case "login":
-		return e.Login.Username
+		if e.Login.Username != "" {
+			return e.Login.Username
+		}
+		return strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(e.Login.URL), "https://"), "http://")
 	case "totp":
 		return e.TOTP.Account
 	case "card":
@@ -185,7 +188,7 @@ func (a *application) area(c *ui.Context, e *entry, name string, value *string) 
 func (a *application) editor(c *ui.Context, e *entry) {
 	switch e.Kind {
 	case "login":
-		a.field(c, e, "用户名", &e.Login.Username, false)
+		a.field(c, e, "账号", &e.Login.Username, false)
 		a.field(c, e, "密码", &e.Login.Password, true)
 		a.svPasswordStrength(c, e.Login.Password, 12)
 		ui.Row(c).Gap(8).Children(func() {
@@ -214,14 +217,14 @@ func (a *application) editor(c *ui.Context, e *entry) {
 		if a.gen.open {
 			a.generatorPanel(c, e)
 		}
-		a.field(c, e, "主网址", &e.Login.URL, false)
+		a.field(c, e, "网站", &e.Login.URL, false)
 		a.urlRulesEditor(c, e)
 	case "text":
 		a.area(c, e, "正文", &e.Text.Body)
 	case "totp":
 		a.totpCodeView(c, e)
 		a.totpQREditSection(c, e)
-		a.field(c, e, "服务名称", &e.TOTP.Provider, false)
+		a.field(c, e, "服务", &e.TOTP.Provider, false)
 		a.field(c, e, "账号", &e.TOTP.Account, false)
 		a.field(c, e, "密钥", &e.TOTP.Secret, true)
 		ui.Collapsible(c, "高级参数（算法、位数、周期与网址）", &a.entryAdvanced, func() {
@@ -238,15 +241,15 @@ func (a *application) editor(c *ui.Context, e *entry) {
 		})
 
 	case "card":
-		a.field(c, e, "发卡机构", &e.Card.Issuer, false)
+		a.field(c, e, "发卡行", &e.Card.Issuer, false)
 		a.field(c, e, "持卡人", &e.Card.Holder, false)
 		a.field(c, e, "卡号", &e.Card.Number, true)
 		a.field(c, e, "有效期", &e.Card.Expiry, false)
 		a.field(c, e, "安全码", &e.Card.CVV, true)
 	case "phone":
-		a.field(c, e, "国家或地区", &e.Phone.Country, false)
+		a.field(c, e, "国家/地区", &e.Phone.Country, false)
 		a.field(c, e, "国际区号", &e.Phone.DialCode, false)
-		a.field(c, e, "手机号码", &e.Phone.Number, true)
+		a.field(c, e, "电话号码", &e.Phone.Number, true)
 		a.field(c, e, "运营商", &e.Phone.Carrier, false)
 	}
 	a.extensionsEditor(c, e)

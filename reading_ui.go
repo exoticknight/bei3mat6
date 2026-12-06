@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -91,6 +92,14 @@ func (a *application) readValueRow(c *ui.Context, name, value string, secret boo
 					if remote {
 						a.secretValues[name] = ""
 					}
+				}
+			}
+		}
+		if name == "网站" && (strings.HasPrefix(strings.ToLower(strings.TrimSpace(value)), "https://") || strings.HasPrefix(strings.ToLower(strings.TrimSpace(value)), "http://")) {
+			urlTarget := strings.TrimSpace(value)
+			if iconButton(c, "globe", "在浏览器中打开").Clicked() {
+				if a.win != nil {
+					go func() { _ = mygo.Shell.OpenExternal(urlTarget) }()
 				}
 			}
 		}

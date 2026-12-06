@@ -192,12 +192,18 @@ func (a *application) add(kind string) {
 		return
 	}
 	a.entries = append([]*entry{e}, a.entries...)
+	if a.activeTag != "" && len(e.Tags) == 0 {
+		e.Tags = append(e.Tags, a.activeTag)
+	}
 	a.editing, a.newEditing, a.editOriginal, a.focusDetail = true, true, nil, true
-	a.selected, a.query, a.filter = e.ID, "", "全部条目"
+	if a.filter != kindName(kind) {
+		a.filter = "全部条目"
+	}
+	a.selected, a.query = e.ID, ""
 	a.hideSecrets()
 	a.confirmDelete, a.choosingKind = false, false
 	a.touch(e)
-	a.status = "已新建 · 保存当前资料后保留"
+	a.notify(statusInfo, "已新建"+kindName(kind)+"，保存后写入资料库")
 }
 func (a *application) matches(e *entry) bool {
 	if a.filter == "回收站" {

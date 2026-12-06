@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -206,6 +207,18 @@ func (a *application) toolResult(c *ui.Context) {
 		if a.completedPath != "" {
 			ui.Text(c, filepath.Base(a.completedPath)).FontSize(18).Bold()
 			ui.Text(c, a.completedPath).TextColor(muted).Selectable()
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.Button(c, "复制路径").FontSize(12).Clicked() {
+					if a.win != nil {
+						mygo.Clipboard.WriteText(a.completedPath)
+					}
+					a.notify(statusSuccess, "已复制文件路径")
+				}
+				if a.win != nil && ui.Button(c, "在文件夹中显示").FontSize(12).Clicked() {
+					target := a.completedPath
+					go mygo.Shell.ShowItemInFolder(target)
+				}
+			})
 		}
 		if a.completedAction == "password" || a.completedAction == "recovery-off" {
 			ui.Text(c, "旧备份仍使用当时的密码或恢复码。").TextColor(a.palette.warning)

@@ -46,7 +46,9 @@ func (a *application) openGeneratorWindow() {
 		win.Focus()
 		return
 	}
-	state := defaultGeneratorState()
+	a.ensureGeneratorInit()
+	state := a.gen
+	state.open = false
 	var win *mygo.Window
 	copyResult := func(_ *ui.Context, value string) {
 		a.copyGenerated(win, &state, value, func() bool { return a.generatorWindow == win })
@@ -56,6 +58,14 @@ func (a *application) openGeneratorWindow() {
 		Hidden: true, AlwaysOnTop: true,
 		Content: ui.View(func(c *ui.Context) {
 			a.generatorWindowView(c, &state, copyResult)
+			// Keep shared generator preferences synced with inline editor generator.
+			a.gen.tab = state.tab
+			a.gen.pwOpt = state.pwOpt
+			a.gen.pwLenText = state.pwLenText
+			a.gen.ppOpt = state.ppOpt
+			a.gen.ppWords = state.ppWords
+			a.gen.unOpt = state.unOpt
+			a.gen.unLenText = state.unLenText
 		}),
 	})
 	a.generatorWindow = win

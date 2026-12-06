@@ -150,12 +150,9 @@ func (a *application) appbarView(c *ui.Context, narrow bool) {
 			}
 		}
 		ui.PopoverMenuButton(c.Key("vault-menu"), vaultName, func(m *ui.Menu) {
-			m.Item(vaultName).Subtitle(fmt.Sprintf("%d 条资料", len(a.entries))).Disabled(true)
-			m.Separator()
-			if m.Item("区域截图").Chosen() {
-				a.startScreenCapture(a.current())
-			}
+			m.Item(vaultName).Subtitle(fmt.Sprintf("Vault v1 · %d 条资料", len(a.entries))).Disabled(true)
 			if a.synthetic && len(a.known) == 0 && a.dirty {
+				m.Separator()
 				if m.Item("保存合成样例").Chosen() {
 					a.save()
 				}
@@ -181,12 +178,6 @@ func (a *application) appbarView(c *ui.Context, narrow bool) {
 				}
 			}
 			m.Separator()
-			if m.Item("数据与迁移").Chosen() {
-				a.navigate("transfer")
-			}
-			if m.Item("设置").Chosen() {
-				a.navigate("settings")
-			}
 			if m.Item("锁定资料库").Shortcut(ui.Cmd, ui.KeyL).Chosen() {
 				a.request("lock")
 			}
@@ -517,10 +508,7 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 
 		if len(matches) == 0 {
 			if !a.summariesLoading && !a.summariesIncomplete && damaged == 0 {
-				ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Padding(24).Gap(8).Children(func() {
-					ui.Box(c).TextColor(p.tertiary).Children(func() { nativeIcon(c, "search", 24) })
-					ui.Text(c, "没有匹配资料").FontSize(13).TextColor(p.muted)
-				})
+				a.emptyListStateView(c)
 			}
 		} else {
 			ui.List(c.Key("entry-list"), nil, len(matches)).Grow(1).MinHeight(0).Padding(6, 8).ItemKey(func(i int) any { return matches[i].ID }).Rows(func(row ui.ListRow) {
@@ -685,6 +673,14 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 						a.save()
 					}
 				})
+				if !a.state.Health.RecoveryEnabled {
+					ui.Box(c).MaxWidth(460).Padding(8, 0, 0).Children(func() {
+						a.svBanner(c, statusInfo, "建议前往「设置 → 主密码与恢复码」生成离线恢复码，防止忘记主密码无法找回。", "前往设置", func() {
+							a.settingsTab = 2
+							a.navigate("settings")
+						})
+					})
+				}
 			})
 			return
 		}
@@ -800,6 +796,46 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 				})
 			})
 		})
+	})
+}
+
+func (a *application) emptyListStateView(c *ui.Context) {
+	p := a.palette
+	icon, msg, actionLabel := "grid", "暂无资料", ""
+	var onAction func()
+	switch {
+	case strings.TrimSpace(a.query) != "":
+		icon, msg, actionLabel = "search", "没有匹配「"+strings.TrimSpace(a.query)+"」的资料", "清除搜索"
+		onAction = func() { a.navigate("query:") }
+	case a.activeTag != "":
+		icon, msg, actionLabel = "tag", "标签 #"+a.activeTag+" 下暂无资料", "清除标签筛选"
+		onAction = func() { a.activeTag = "" }
+	case a.filter == "回收站":
+		icon, msg = "trash-2", "回收站为空"
+	case a.filter == "归档":
+		icon, msg = "archive", "暂无归档资料"
+	case a.filter == "收藏":
+		icon, msg = "star", "暂无收藏资料"
+	case a.filter == "最近使用":
+		icon, msg = "clock", "本次会话尚未查看资料"
+	default:
+		for _, k := range entryKinds {
+			if kindName(k) == a.filter {
+				kind := k
+				icon, msg, actionLabel = kindIcon(kind), "暂无"+a.filter+"资料", "+ 新建"+a.filter
+				onAction = func() { a.add(kind) }
+				break
+			}
+		}
+	}
+	ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Padding(24).Gap(10).Children(func() {
+		ui.Box(c).TextColor(p.tertiary).Children(func() { nativeIcon(c, icon, 24) })
+		ui.Text(c, msg).FontSize(13).TextColor(p.muted)
+		if actionLabel != "" && onAction != nil {
+			if ui.Button(c, actionLabel).FontSize(12).Clicked() {
+				onAction()
+			}
+		}
 	})
 }
 

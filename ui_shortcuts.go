@@ -30,7 +30,14 @@ func (a *application) handleShortcuts(c *ui.Context) {
 		return
 	}
 	if c.Shortcut(ui.Cmd, ui.KeyN) && !a.editing && !a.settingsPage && !a.toolsPage && !a.audit.open {
-		a.add("login")
+		kind := "login"
+		for _, k := range entryKinds {
+			if kindName(k) == a.filter {
+				kind = k
+				break
+			}
+		}
+		a.add(kind)
 		return
 	}
 	if !a.editing && !a.settingsPage && !a.toolsPage && !a.audit.open {

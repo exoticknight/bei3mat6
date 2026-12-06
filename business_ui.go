@@ -147,6 +147,32 @@ func (a *application) settingsView(c *ui.Context) {
 		ui.Tabs(c, &a.settingsTab, "通用与外观", "安全与锁定", "主密码与恢复码")
 		switch a.settingsTab {
 		case 0:
+			svSectionHeader(c, "shield-check", "资料库概览", nil)
+			svFieldGroup(c, p, func() {
+				recStatus := "未启用"
+				if a.state.Health.RecoveryEnabled {
+					recStatus = "已启用"
+				}
+				autoText := fmt.Sprintf("%d 秒后自动锁定", a.settings.AutoLockSeconds)
+				if a.settings.AutoLockSeconds == 0 {
+					autoText = "已关闭"
+				}
+				for i, row := range []struct{ k, v string }{
+					{"文件位置", a.path},
+					{"格式与规模", fmt.Sprintf("Vault v1 · %d 条资料 · %d 个附件 · KDF 档位 %d", a.state.Counts.Entries, a.state.Counts.Blobs, a.state.KDFProfile)},
+					{"安全状态", fmt.Sprintf("恢复码：%s · 自动锁定：%s", recStatus, autoText)},
+				} {
+					r := ui.Row(c.Key("vault-info-"+strconv.Itoa(i))).MinHeight(44).Padding(10, 0).Gap(16).AlignItems(ui.Center)
+					if i < 2 {
+						r.Border(1, p.line).BorderWidth(0, 0, 1, 0)
+					}
+					r.Children(func() {
+						ui.Text(c, row.k).Width(84).FontSize(12).TextColor(p.muted).Shrink(0)
+						ui.Text(c, row.v).FontSize(13).Grow(1).MinWidth(0).Selectable()
+					})
+				}
+			})
+			svSectionHeader(c, "sun", "外观", nil)
 			svFieldGroup(c, p, func() {
 				ui.Row(c).MinHeight(64).Padding(12, 0).Gap(20).AlignItems(ui.Center).Children(func() {
 					ui.Column(c).Grow(1).Gap(2).Children(func() {
@@ -164,6 +190,32 @@ func (a *application) settingsView(c *ui.Context) {
 						a.setAppearance(modes[idx])
 					}
 				})
+			})
+			svSectionHeader(c, "sparkles", "快捷键速查", nil)
+			svFieldGroup(c, p, func() {
+				mod := "Ctrl+"
+				if ui.Cmd == ui.Super {
+					mod = "⌘"
+				}
+				shortcuts := []struct{ keys, desc string }{
+					{mod + "F", "聚焦搜索框"},
+					{mod + "N", "在当前分类新建资料"},
+					{mod + "E", "编辑当前选中资料"},
+					{mod + "S", "保存当前编辑"},
+					{mod + "L", "立即锁定资料库"},
+					{"↑ / ↓", "在资料列表中上下切换"},
+					{"Esc", "退出编辑、关闭弹窗或清空搜索"},
+				}
+				for i, sc := range shortcuts {
+					r := ui.Row(c.Key("sc-"+strconv.Itoa(i))).MinHeight(38).Padding(6, 0).Gap(16).AlignItems(ui.Center)
+					if i < len(shortcuts)-1 {
+						r.Border(1, p.line).BorderWidth(0, 0, 1, 0)
+					}
+					r.Children(func() {
+						svBadge(c, sc.keys, p.ink, p.surface, p.line)
+						ui.Text(c, sc.desc).FontSize(13).TextColor(p.muted).Grow(1)
+					})
+				}
 			})
 		case 1:
 			svFieldGroup(c, p, func() {
