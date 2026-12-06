@@ -19,13 +19,21 @@ func svFieldGroup(c *ui.Context, p visualPalette, fn func()) {
 	ui.Column(c).Radius(svRadiusCard).Border(1, p.line).Background(p.alternate).Padding(0, 16).AlignItems(ui.Stretch).Children(fn)
 }
 
+// svFormSection renders a card-grouped form section with a consistent icon header.
+func svFormSection(c *ui.Context, p visualPalette, icon, title string, right func(), fn func()) {
+	ui.Column(c).Radius(svRadiusCard).Border(1, p.line).Background(p.alternate).Padding(14, 16).Gap(12).AlignItems(ui.Stretch).Children(func() {
+		svSectionHeader(c, icon, title, right)
+		fn()
+	})
+}
+
 // svSectionHeader renders a consistent section label with optional right-aligned actions.
 func svSectionHeader(c *ui.Context, icon, title string, right func()) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if icon != "" {
-			nativeIcon(c, icon, 14)
+			ui.Box(c).TextColor(c.Theme().TextMuted).Children(func() { nativeIcon(c, icon, 14) })
 		}
-		ui.Text(c, title).FontSize(12).Bold().TextColor(muted).Grow(1)
+		ui.Text(c, title).FontSize(12).Bold().TextColor(c.Theme().TextMuted).Grow(1)
 		if right != nil {
 			right()
 		}

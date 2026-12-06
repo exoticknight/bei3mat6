@@ -39,11 +39,6 @@ func (a *application) hideSecrets() {
 }
 
 func (a *application) readValueRow(c *ui.Context, name, value string, secret bool, last bool) {
-	if a.pendingSecretCopy != "" {
-		v := a.pendingSecretCopy
-		a.pendingSecretCopy = ""
-		a.copy(c, v)
-	}
 	remote := false
 	if e := a.current(); e != nil {
 		remote = secret && e.keepSecrets&secretField(name) != 0 && a.worker != nil
@@ -65,7 +60,7 @@ func (a *application) readValueRow(c *ui.Context, name, value string, secret boo
 		row.Border(1, a.palette.line).BorderWidth(0, 0, 1, 0)
 	}
 	row.Children(func() {
-		ui.Text(c, name).Width(82).FontSize(12).TextColor(a.palette.muted).Shrink(0)
+		ui.Text(c, name).Width(88).FontSize(12).TextColor(a.palette.muted).Shrink(0)
 		shown := value
 		if secret && !a.revealed(name) && (value != "" || remote) {
 			shown = "••••••••••••"
@@ -281,10 +276,7 @@ func (a *application) cancelEditing() {
 	a.newEditing = false
 	a.hideSecrets()
 	a.editLinks = false
-	a.dirty = a.settingsDirty || len(a.deleted) > 0 || len(a.draftIDs) > 0
-	for _, x := range a.entries {
-		a.dirty = a.dirty || x.changed
-	}
+	a.recomputeDirty()
 	if len(a.draftIDs) > 0 && a.worker != nil {
 		a.saveDraft(false)
 	}

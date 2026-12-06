@@ -186,77 +186,129 @@ func (a *application) area(c *ui.Context, e *entry, name string, value *string) 
 	}
 }
 func (a *application) editor(c *ui.Context, e *entry) {
-	switch e.Kind {
-	case "login":
-		a.field(c, e, "账号", &e.Login.Username, false)
-		a.field(c, e, "密码", &e.Login.Password, true)
-		a.svPasswordStrength(c, e.Login.Password, 12)
-		ui.Row(c).Gap(8).Children(func() {
-			if svCompactButton(c, "快速填入密码").Label("生成密码").Tooltip("按当前规则生成并填入随机密码").Clicked() {
-				opt, err := a.currentPasswordOptions()
-				if err != nil {
-					a.status = "随机生成失败：" + err.Error()
-					return
-				}
-				val, err := generator.GeneratePassword(opt)
-				if err != nil {
-					a.status = "随机生成失败：" + err.Error()
-					return
-				}
-				a.recordGenerated("密码", val)
-				e.Login.Password = val
-				e.keepSecrets &^= wire.SecretPassword
-				a.touch(e)
-			}
-			if svCompactButton(c, "密码生成器").Label("生成器设置").Clicked() {
-				a.ensureGeneratorInit()
-				a.gen.lastKind, a.gen.lastValue, a.gen.status = "", "", ""
-				a.gen.open = true
-			}
-		})
-		if a.gen.open {
-			a.generatorPanel(c, e)
-		}
-		a.field(c, e, "网站", &e.Login.URL, false)
-		a.urlRulesEditor(c, e)
-	case "text":
-		a.area(c, e, "正文", &e.Text.Body)
-	case "totp":
+	p := a.palette
+	if e.Kind == "totp" {
 		a.totpCodeView(c, e)
 		a.totpQREditSection(c, e)
-		a.field(c, e, "服务", &e.TOTP.Provider, false)
-		a.field(c, e, "账号", &e.TOTP.Account, false)
-		a.field(c, e, "密钥", &e.TOTP.Secret, true)
-		ui.Collapsible(c, "高级参数（算法、位数、周期与网址）", &a.entryAdvanced, func() {
-			ui.Column(c).Gap(10).Padding(8, 0).AlignItems(ui.Stretch).Children(func() {
-				label(c, "算法")
-				if svSelect(c, &e.TOTP.Algorithm, []string{"SHA1", "SHA256", "SHA512"}).Label("算法").Changed() {
+	}
+	svFormSection(c, p, kindIcon(e.Kind), "基础信息", nil, func() {
+		ui.Column(c).Gap(7).AlignItems(ui.Stretch).Children(func() {
+			label(c, "标题")
+			if svInput(c, &e.Title).Label("编辑标题").Changed() {
+				a.touch(e)
+			}
+		})
+		switch e.Kind {
+		case "login":
+			a.field(c, e, "账号", &e.Login.Username, false)
+			a.field(c, e, "密码", &e.Login.Password, true)
+			a.svPasswordStrength(c, e.Login.Password, 12)
+			ui.Row(c).Gap(8).Children(func() {
+				if svCompactButton(c, "快速填入密码").Label("生成密码").Tooltip("按当前规则生成并填入随机密码").Clicked() {
+					opt, err := a.currentPasswordOptions()
+					if err != nil {
+						a.status = "随机生成失败：" + err.Error()
+						return
+					}
+					val, err := generator.GeneratePassword(opt)
+					if err != nil {
+						a.status = "随机生成失败：" + err.Error()
+						return
+					}
+					a.recordGenerated("密码", val)
+					e.Login.Password = val
+					e.keepSecrets &^= wire.SecretPassword
 					a.touch(e)
 				}
-				a.field(c, e, "位数", &e.digits, false)
-				a.field(c, e, "周期（秒）", &e.period, false)
-				a.field(c, e, "服务网址", &e.TOTP.URL, false)
-				a.field(c, e, "图标网址", &e.TOTP.IconURL, false)
+				if svCompactButton(c, "密码生成器").Label("生成器设置").Clicked() {
+					a.ensureGeneratorInit()
+					a.gen.lastKind, a.gen.lastValue, a.gen.status = "", "", ""
+					a.gen.open = true
+				}
 			})
-		})
-
-	case "card":
-		a.field(c, e, "发卡行", &e.Card.Issuer, false)
-		a.field(c, e, "持卡人", &e.Card.Holder, false)
-		a.field(c, e, "卡号", &e.Card.Number, true)
-		a.field(c, e, "有效期", &e.Card.Expiry, false)
-		a.field(c, e, "安全码", &e.Card.CVV, true)
-	case "phone":
-		a.field(c, e, "国家/地区", &e.Phone.Country, false)
-		a.field(c, e, "国际区号", &e.Phone.DialCode, false)
-		a.field(c, e, "电话号码", &e.Phone.Number, true)
-		a.field(c, e, "运营商", &e.Phone.Carrier, false)
+			if a.gen.open {
+				a.generatorPanel(c, e)
+			}
+			a.field(c, e, "网站", &e.Login.URL, false)
+		case "text":
+			a.area(c, e, "正文", &e.Text.Body)
+		case "totp":
+			a.field(c, e, "服务", &e.TOTP.Provider, false)
+			a.field(c, e, "账号", &e.TOTP.Account, false)
+			a.field(c, e, "密钥", &e.TOTP.Secret, true)
+			ui.Collapsible(c, "高级参数（算法、位数、周期与网址）", &a.entryAdvanced, func() {
+				ui.Column(c).Gap(10).Padding(8, 0).AlignItems(ui.Stretch).Children(func() {
+					label(c, "算法")
+					if svSelect(c, &e.TOTP.Algorithm, []string{"SHA1", "SHA256", "SHA512"}).Label("算法").Changed() {
+						a.touch(e)
+					}
+					ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
+						ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
+							a.field(c, e, "位数", &e.digits, false)
+						})
+						ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
+							a.field(c, e, "周期（秒）", &e.period, false)
+						})
+					})
+					a.field(c, e, "服务网址", &e.TOTP.URL, false)
+					a.field(c, e, "图标网址", &e.TOTP.IconURL, false)
+				})
+			})
+		case "card":
+			a.field(c, e, "发卡行", &e.Card.Issuer, false)
+			a.field(c, e, "持卡人", &e.Card.Holder, false)
+			a.field(c, e, "卡号", &e.Card.Number, true)
+			ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
+					a.field(c, e, "有效期", &e.Card.Expiry, false)
+				})
+				ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
+					a.field(c, e, "安全码", &e.Card.CVV, true)
+				})
+			})
+		case "phone":
+			a.field(c, e, "国家/地区", &e.Phone.Country, false)
+			ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
+				ui.Column(c).Width(140).Shrink(0).AlignItems(ui.Stretch).Children(func() {
+					a.field(c, e, "国际区号", &e.Phone.DialCode, false)
+				})
+				ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
+					a.field(c, e, "电话号码", &e.Phone.Number, true)
+				})
+			})
+			a.field(c, e, "运营商", &e.Phone.Carrier, false)
+		}
+	})
+	if e.Kind == "login" {
+		a.urlRulesEditor(c, e)
 	}
 	a.extensionsEditor(c, e)
 	a.linksEditor(c, e)
-	a.area(c, e, "备注", &e.Notes)
+	svFormSection(c, p, "file-text", "备注", nil, func() {
+		if svTextArea(c.Key("备注"), &e.Notes).Placeholder("添加补充说明或恢复提示…").Label("编辑备注").Changed() {
+			a.touch(e)
+		}
+	})
 	if len(e.Attachments) > 0 {
-		label(c, fmt.Sprintf("附件（%d 个，保存后可在详情页管理）", len(e.Attachments)))
+		svFormSection(c, p, "paperclip", fmt.Sprintf("附件 (%d)", len(e.Attachments)), nil, func() {
+			ui.Column(c).Gap(6).AlignItems(ui.Stretch).Children(func() {
+				for _, hexID := range e.Attachments {
+					name := displayAttachmentName(e.AttachmentNames[hexID])
+					if name == "" {
+						name = "附件 " + shortID(hexID)
+					}
+					sizeText := ""
+					if sz, ok := a.attach.sizes[hexID]; ok {
+						sizeText = " · " + formatBytes(sz)
+					}
+					ui.Row(c.Key("edit-att-"+hexID)).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Box(c).TextColor(p.muted).Children(func() { nativeIcon(c, "paperclip", 13) })
+						ui.Text(c, name+sizeText).FontSize(13).TextColor(p.ink).Grow(1).SingleLine()
+					})
+				}
+				ui.Text(c, "保存或退出编辑后，可在详情页添加、预览或移除附件。").FontSize(12).TextColor(p.tertiary)
+			})
+		})
 	}
 }
 
@@ -265,7 +317,7 @@ func (a *application) totpCodeView(c *ui.Context, e *entry) {
 	digits, err1 := strconv.ParseUint(e.digits, 10, 32)
 	period, err2 := strconv.ParseUint(e.period, 10, 32)
 	if err1 != nil || err2 != nil {
-		ui.Text(c, "填好密钥、位数和周期后显示动态码").TextColor(muted)
+		ui.Text(c, "填好密钥、位数和周期后显示动态码").FontSize(13).TextColor(a.palette.muted)
 		return
 	}
 	v.Digits, v.Period = uint32(digits), uint32(period)
@@ -298,7 +350,7 @@ func (a *application) totpCodeView(c *ui.Context, e *entry) {
 	if urgent {
 		tone = p.warning
 	}
-	ui.Column(c).Label("动态口令卡").Padding(18, 20).Gap(8).Radius(10).Border(1, p.line).Background(p.alternate).AlignItems(ui.Stretch).Children(func() {
+	ui.Column(c).Label("动态口令卡").Padding(18, 20).Gap(8).Radius(svRadiusCard).Border(1, p.line).Background(p.alternate).AlignItems(ui.Stretch).Children(func() {
 		label(c, "当前口令")
 		ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, formatCode(code)).FontSize(36).Bold().TextColor(tone)

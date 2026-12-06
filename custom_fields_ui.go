@@ -11,6 +11,7 @@ import (
 	r "bei3mat6.mygo/internal/recordcodec"
 	f "bei3mat6.mygo/internal/vaultformat"
 	w "bei3mat6.mygo/internal/workerwire"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -42,44 +43,51 @@ func (a *application) addTagFromDraft(e *entry, quiet bool) bool {
 var fieldCodes = []string{"text", "secret", "url", "boolean"}
 
 func (a *application) extensionsEditor(c *ui.Context, e *entry) {
-	divider(c)
-	ui.Column(c).Gap(10).AlignItems(ui.Stretch).Children(func() {
-		label(c, "自定义字段")
+	p := a.palette
+	cfTitle := "自定义字段"
+	if len(e.CustomFields) > 0 {
+		cfTitle = fmt.Sprintf("自定义字段 (%d)", len(e.CustomFields))
+	}
+	svFormSection(c, p, "grid", cfTitle, nil, func() {
 		var action int
 		index := -1
 		for i := range e.CustomFields {
-			f := &e.CustomFields[i]
+			cf := &e.CustomFields[i]
 			slot := strconv.Itoa(i + 1)
-			ui.Column(c.Key(f.ID)).Gap(7).Padding(10).Border(1, a.palette.line).Radius(6).AlignItems(ui.Stretch).Children(func() {
+			kindIdx := max(0, slices.Index(fieldCodes, cf.Kind))
+			ui.Column(c.Key(cf.ID)).Gap(8).Padding(10, 12).Border(1, p.line).Background(p.surface).Radius(svRadiusControl).AlignItems(ui.Stretch).Children(func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					label(c, fieldKinds[slices.Index(fieldCodes, f.Kind)])
-					if svInput(c, &f.Name).Placeholder("字段名称").Label("字段 " + slot + " 名称").Grow(1).MinWidth(0).Changed() {
+					svBadge(c, fieldKinds[kindIdx], p.muted, p.alternate, p.line)
+					if svInput(c, &cf.Name).Placeholder("字段名称").Label("字段 " + slot + " 名称").Grow(1).MinWidth(0).Changed() {
 						a.touch(e)
 					}
-					if svCompactButton(c, "↑").Label("上移字段 " + slot).Disabled(i == 0).Clicked() {
+					if svCompactButton(c, "↑").Padding(0, 8).Label("上移字段 " + slot).Disabled(i == 0).Clicked() {
 						index, action = i, -1
 					}
-					if svCompactButton(c, "↓").Label("下移字段 " + slot).Disabled(i == len(e.CustomFields)-1).Clicked() {
+					if svCompactButton(c, "↓").Padding(0, 8).Label("下移字段 " + slot).Disabled(i == len(e.CustomFields)-1).Clicked() {
 						index, action = i, 1
 					}
-					if svCompactButton(c, "移除").Label("删除字段 " + slot).Clicked() {
+					if iconButton(c, "trash-2", "删除字段 "+slot).TextColor(p.danger).Clicked() {
 						index, action = i, 2
 					}
 				})
-				switch f.Kind {
+				switch cf.Kind {
 				case "secret":
-					a.customSecretEditor(c, e, f, slot)
+					a.customSecretEditor(c, e, cf, slot)
 				case "boolean":
-					checked := f.Value == "true"
-					label := "字段 " + slot + " 已启用"
-					if ui.Checkbox(c, &checked, label).Label(label).Changed() {
+					checked := cf.Value == "true"
+					if svCheckbox(c, &checked, "已启用").Label("字段 " + slot + " 已启用").Changed() {
 						// The checkbox also receives native clicks between frames.
 						// Derive the new value from the persisted form state.
-						f.Value = strconv.FormatBool(f.Value != "true")
+						cf.Value = strconv.FormatBool(cf.Value != "true")
+						a.touch(e)
+					}
+				case "url":
+					if svInput(c, &cf.Value).Placeholder("https://example.com").Label("字段 " + slot + " 的值").Changed() {
 						a.touch(e)
 					}
 				default:
-					if svInput(c, &f.Value).Label("字段 " + slot + " 的值").Changed() {
+					if svInput(c, &cf.Value).Placeholder("输入字段内容").Label("字段 " + slot + " 的值").Changed() {
 						a.touch(e)
 					}
 				}
@@ -107,27 +115,40 @@ func (a *application) extensionsEditor(c *ui.Context, e *entry) {
 					return
 				}
 				kind := max(0, slices.Index(fieldKinds, e.customKind))
-				f := r.CustomField{ID: fmt.Sprintf("%x", id), Name: fieldKinds[kind], Kind: fieldCodes[kind]}
-				if f.Kind == "boolean" {
-					f.Value = "false"
+				cf := r.CustomField{ID: fmt.Sprintf("%x", id), Kind: fieldCodes[kind]}
+				if cf.Kind == "boolean" {
+					cf.Value = "false"
 				}
-				e.CustomFields = append(e.CustomFields, f)
+				e.CustomFields = append(e.CustomFields, cf)
 				a.customChanged(e)
 			}
 		})
-		divider(c)
-		label(c, "标签")
-		for i, tag := range e.Tags {
-			ui.Row(c.Key(tag)).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tag).Grow(1)
-				if iconButton(c, "close", "移除标签 "+tag).Clicked() {
-					e.Tags = slices.Delete(e.Tags, i, i+1)
-					a.touch(e)
+	})
+
+	tagTitle := "标签"
+	if len(e.Tags) > 0 {
+		tagTitle = fmt.Sprintf("标签 (%d)", len(e.Tags))
+	}
+	svFormSection(c, p, "tag", tagTitle, nil, func() {
+		if len(e.Tags) > 0 {
+			removeTagIdx := -1
+			ui.Row(c).Gap(6).Wrap().Children(func() {
+				for i, tag := range e.Tags {
+					idx := i
+					tName := tag
+					b := ui.ButtonBase(c.Key("edit-tag-"+tName)).Padding(4, 10).Gap(5).Radius(999).Background(p.accentSoft).Border(1, p.infoBorder).TextColor(p.accent).Label("移除标签 " + tName).Cursor(ui.CursorPointer)
+					b.Children(func() {
+						ui.Text(c, "#"+tName).FontSize(12).Bold()
+						nativeIcon(c, "close", 11)
+					})
+					if b.Clicked() {
+						removeTagIdx = idx
+					}
 				}
 			})
-			// Widgets invoke callbacks during traversal. Stop after changing the slice.
-			if i >= len(e.Tags) || e.Tags[i] != tag {
-				break
+			if removeTagIdx >= 0 {
+				e.Tags = slices.Delete(e.Tags, removeTagIdx, removeTagIdx+1)
+				a.touch(e)
 			}
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -161,7 +182,9 @@ func (a *application) readExtensions(c *ui.Context, e *entry) {
 					if b.Clicked() {
 						a.activeTag = tName
 						a.tagsExpanded = true
-						a.filter = "全部条目"
+						if a.filter == "回收站" || a.filter == "归档" {
+							a.filter = "全部条目"
+						}
 						a.notify(statusInfo, "已按标签 #"+tName+" 筛选")
 					}
 				}
@@ -183,7 +206,7 @@ func (a *application) readExtensions(c *ui.Context, e *entry) {
 					row.Border(1, p.line).BorderWidth(0, 0, 1, 0)
 				}
 				row.Children(func() {
-					ui.Text(c, f.Name).Width(96).FontSize(12).TextColor(p.muted).SingleLine()
+					ui.Text(c, f.Name).Width(88).FontSize(12).TextColor(p.muted).SingleLine()
 					if f.Kind == "secret" {
 						key := customSecretKey(f.ID)
 						present := f.Preserve || f.Value != ""
@@ -245,6 +268,14 @@ func (a *application) readExtensions(c *ui.Context, e *entry) {
 					} else {
 						txt.TextColor(p.tertiary)
 					}
+					if f.Kind == "url" && isHTTPURL(f.Value) {
+						urlTarget := strings.TrimSpace(f.Value)
+						if iconButton(c, "globe", "在浏览器中打开").Clicked() {
+							if a.win != nil {
+								go func() { _ = mygo.Shell.OpenExternal(urlTarget) }()
+							}
+						}
+					}
 					if copyable {
 						a.svCopyButton(c, "cf-"+f.ID, "复制字段 "+slot, func() { a.copy(c, f.Value) })
 					}
@@ -302,7 +333,7 @@ func (a *application) customSecretEditor(c *ui.Context, e *entry, f *r.CustomFie
 		if f.Preserve {
 			placeholder = "保留原值；输入以替换"
 		}
-		input := ui.TextInput(c.Key("secret-val-"+f.ID), bound).Placeholder(placeholder).Label("字段 "+slot+" 的秘密").Grow(1).MinWidth(0).Padding(10, 12)
+		input := svInput(c.Key("secret-val-"+f.ID), bound).Placeholder(placeholder).Label("字段 " + slot + " 的秘密").Grow(1).MinWidth(0)
 		input.OnCopy(func(s string) bool {
 			a.pendingSecretCopy = s
 			return true
@@ -340,12 +371,14 @@ func (a *application) customSecretEditor(c *ui.Context, e *entry, f *r.CustomFie
 				a.showCustomSecret(key, f.Value, c.Now())
 			}
 		}
-		if iconButton(c, "copy", "复制秘密字段 "+slot).Disabled(!present).Clicked() {
-			if f.Preserve {
-				a.fetchCustomSecret(e, f.ID, true)
-			} else {
-				a.copy(c, f.Value)
-			}
+		if present {
+			a.svCopyButton(c, "edit-cf-sec-"+f.ID, "复制秘密字段 "+slot, func() {
+				if f.Preserve {
+					a.fetchCustomSecret(e, f.ID, true)
+				} else {
+					a.copy(c, f.Value)
+				}
+			})
 		}
 	})
 }

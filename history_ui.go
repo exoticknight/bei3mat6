@@ -76,18 +76,18 @@ func (a *application) readHistory(c *ui.Context, e *entry) {
 	if len(e.History) == 0 {
 		return
 	}
+	p := a.palette
 	if a.historySecretKey != "" && !a.historySecretExp.IsZero() && c.Now().After(a.historySecretExp) {
 		a.historySecretKey = ""
 		a.historySecretVal = ""
 		a.historySecretExp = time.Time{}
 	}
-	ui.Column(c.Key("entry-history")).Gap(8).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			label(c, fmt.Sprintf("历史版本（%d）", len(e.History)))
-			toggleText := "展开历史"
-			if a.historyOpen {
-				toggleText = "收起历史"
-			}
+	ui.Column(c.Key("entry-history")).Gap(10).AlignItems(ui.Stretch).Children(func() {
+		toggleText := "展开历史"
+		if a.historyOpen {
+			toggleText = "收起历史"
+		}
+		svSectionHeader(c, "history", fmt.Sprintf("历史版本 (%d)", len(e.History)), func() {
 			if svCompactButton(c, toggleText).Clicked() {
 				a.historyOpen = !a.historyOpen
 				if !a.historyOpen {
@@ -104,10 +104,12 @@ func (a *application) readHistory(c *ui.Context, e *entry) {
 		for i := range e.History {
 			idx := i
 			snap := e.History[idx]
-			ui.Column(c.Key(fmt.Sprintf("hist-%d", idx))).Padding(10, 12).Gap(6).Radius(6).Border(1, a.palette.line).Background(a.palette.alternate).AlignItems(ui.Stretch).Children(func() {
-				ts := time.UnixMilli(snap.SavedAt).Local().Format("2006-01-02 15:04:05")
+			ui.Column(c.Key(fmt.Sprintf("hist-%d", idx))).Padding(12, 14).Gap(8).Radius(svRadiusCard).Border(1, p.line).Background(p.alternate).AlignItems(ui.Stretch).Children(func() {
+				ts := time.UnixMilli(snap.SavedAt).Local().Format("2006-01-02 15:04")
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, fmt.Sprintf("#%d · %s · %s", idx+1, ts, snap.Title)).FontSize(13).Bold().Grow(1)
+					svBadge(c, fmt.Sprintf("#%d", idx+1), p.muted, p.surface, p.line)
+					ui.Text(c, snap.Title).FontSize(13).Bold().Grow(1).SingleLine()
+					ui.Text(c, ts).FontSize(11).TextColor(p.tertiary).SingleLine()
 					if e.TrashedAt == 0 && !e.changed && svCompactButton(c.Key(fmt.Sprintf("restore-hist-%d", idx)), "回滚到此版本").Clicked() {
 						a.confirmRestoreHistory = true
 						a.confirmRestoreHistoryIdx = idx
@@ -115,38 +117,46 @@ func (a *application) readHistory(c *ui.Context, e *entry) {
 				})
 				summary := historySummaryText(e.Kind, snap)
 				if summary != "" {
-					ui.Text(c, summary).FontSize(12).TextColor(muted)
+					ui.Text(c, summary).FontSize(12).TextColor(p.muted)
 				}
-				if a.worker != nil {
+				if a.worker != nil && len(specs) > 0 {
+					divider(c)
 					for _, spec := range specs {
-						key := fmt.Sprintf("%s#%d#%d", e.ID, idx, spec.field)
+						sp := spec
+						key := fmt.Sprintf("%s#%d#%d", e.ID, idx, sp.field)
 						shown := a.historySecretKey == key
-						ui.Row(c.Key(fmt.Sprintf("hist-sec-%d-%d", idx, spec.field))).Gap(8).AlignItems(ui.Center).Children(func() {
-							display := spec.label + "：••••••••"
+						ui.Row(c.Key(fmt.Sprintf("hist-sec-%d-%d", idx, sp.field))).Gap(10).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, sp.label).Width(72).FontSize(12).TextColor(p.muted).Shrink(0)
+							valText := "••••••••••••"
 							if shown {
 								if a.historySecretVal == "" {
-									display = spec.label + "：（空）"
+									valText = "（空）"
 								} else {
-									display = spec.label + "：" + a.historySecretVal
+									valText = a.historySecretVal
 								}
 							}
-							ui.Text(c, display).FontSize(12).Grow(1)
-							btnLabel := "查看" + spec.label
-							if shown {
-								btnLabel = "隐藏" + spec.label
+							t := ui.Text(c, valText).FontSize(13).Grow(1).MinWidth(0)
+							if shown && a.historySecretVal != "" {
+								t.Selectable()
+							} else if shown {
+								t.TextColor(p.tertiary)
 							}
-							if svCompactButton(c.Key(fmt.Sprintf("reveal-hist-%d-%d", idx, spec.field)), btnLabel).Clicked() {
+							eyeIcon, eyeLabel := "eye", "查看"+sp.label
+							if shown {
+								eyeIcon, eyeLabel = "eye-off", "隐藏"+sp.label
+							}
+							if iconButton(c, eyeIcon, eyeLabel).Key(fmt.Sprintf("reveal-hist-%d-%d", idx, sp.field)).Clicked() {
 								if shown {
 									a.historySecretKey = ""
 									a.historySecretVal = ""
 									a.historySecretExp = time.Time{}
 								} else {
-									a.fetchHistorySecret(e, idx, spec.field, false)
+									a.fetchHistorySecret(e, idx, sp.field, false)
 								}
 							}
-							if svCompactButton(c.Key(fmt.Sprintf("copy-hist-%d-%d", idx, spec.field)), "复制"+spec.label).Clicked() {
-								a.fetchHistorySecret(e, idx, spec.field, true)
-							}
+							a.svCopyButton(c, fmt.Sprintf("hist-copy-%d-%d", idx, sp.field), "复制"+sp.label, func() {
+								a.fetchHistorySecret(e, idx, sp.field, true)
+							})
 						})
 					}
 				}

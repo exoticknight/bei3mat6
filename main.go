@@ -319,7 +319,7 @@ func (a *application) copy(c *ui.Context, s string) {
 		}
 	})
 }
-func label(c *ui.Context, text string) { ui.Text(c, text).FontSize(12).TextColor(muted) }
+func label(c *ui.Context, text string) { ui.Text(c, text).FontSize(12).TextColor(c.Theme().TextMuted) }
 func (a *application) field(c *ui.Context, e *entry, name string, value *string, password bool) {
 	ui.Column(c).Gap(7).AlignItems(ui.Stretch).Children(func() {
 		label(c, name)
@@ -379,12 +379,15 @@ func (a *application) field(c *ui.Context, e *entry, name string, value *string,
 					}
 				}
 			}
-			if iconButton(c, "copy", "复制"+name).Clicked() {
-				if e.keepSecrets&secretField(name) != 0 && a.worker != nil {
-					a.fetchSecret(e, name, true)
-				} else {
-					a.copy(c, *value)
-				}
+			hasCopyValue := *value != "" || (password && e.keepSecrets&secretField(name) != 0)
+			if hasCopyValue {
+				a.svCopyButton(c, "edit-"+name, "复制"+name, func() {
+					if password && e.keepSecrets&secretField(name) != 0 && a.worker != nil {
+						a.fetchSecret(e, name, true)
+					} else {
+						a.copy(c, *value)
+					}
+				})
 			}
 		})
 	})

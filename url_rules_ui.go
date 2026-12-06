@@ -48,24 +48,27 @@ func (a *application) urlRulesEditor(c *ui.Context, e *entry) {
 		return
 	}
 	e.ensureURLRowKeys()
-	divider(c)
-	ui.Column(c).Gap(10).AlignItems(ui.Stretch).Children(func() {
-		label(c, "匹配网址与规则")
-		ui.Text(c, "主网址用于打开网页；此处规则用于判断填充候选（永不匹配仅停用本行）。").FontSize(12).TextColor(muted)
+	p := a.palette
+	title := "匹配网址与规则"
+	if len(e.URLs) > 0 {
+		title = fmt.Sprintf("匹配网址与规则 (%d)", len(e.URLs))
+	}
+	svFormSection(c, p, "globe", title, nil, func() {
+		ui.Text(c, "主网站用于一键打开网页；此处规则用于匹配自动填充候选（「永不匹配」仅停用本行）。").FontSize(12).TextColor(p.muted)
 		removeIdx := -1
 		for i := range e.URLs {
 			u := &e.URLs[i]
 			slot := strconv.Itoa(i + 1)
 			rowKey := strconv.FormatUint(e.urlRowKeys[i], 10)
-			ui.Column(c.Key("url-rule-"+rowKey)).Gap(7).Padding(10).Border(1, a.palette.line).Radius(6).AlignItems(ui.Stretch).Children(func() {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Column(c.Key("url-rule-"+rowKey)).Gap(7).Padding(10, 12).Border(1, p.line).Background(p.surface).Radius(svRadiusControl).AlignItems(ui.Stretch).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					currentLabel := urlRuleLabel(u.Match)
 					options := urlRuleLabels
 					if !slices.Contains(urlRuleCodes, u.Match) {
 						options = append([]string{currentLabel}, urlRuleLabels...)
 					}
 					selected := currentLabel
-					if svSelect(c.Key("url-mode-"+rowKey), &selected, options).Label("规则 " + slot + " 匹配模式").Width(148).Changed() {
+					if svSelect(c.Key("url-mode-"+rowKey), &selected, options).Label("规则 " + slot + " 匹配模式").Width(144).Changed() {
 						if idx := slices.Index(urlRuleLabels, selected); idx >= 0 {
 							u.Match = urlRuleCodes[idx]
 							a.touch(e)
@@ -74,12 +77,12 @@ func (a *application) urlRulesEditor(c *ui.Context, e *entry) {
 					if svInput(c.Key("url-val-"+rowKey), &u.Value).Placeholder("https://example.com").Label("匹配网址 " + slot).Grow(1).MinWidth(0).Changed() {
 						a.touch(e)
 					}
-					if svCompactButton(c, "移除").Label("删除匹配网址 " + slot).Clicked() {
+					if iconButton(c, "trash-2", "删除匹配网址 "+slot).TextColor(p.danger).Clicked() {
 						removeIdx = i
 					}
 				})
 				if !slices.Contains(urlRuleCodes, u.Match) {
-					ui.Text(c, "此条为已有规则，未修改时原样保留，暂不参与匹配判断。").FontSize(11).TextColor(muted)
+					ui.Text(c, "此条为已有规则，未修改时原样保留，暂不参与匹配判断。").FontSize(11).TextColor(p.muted)
 				}
 			})
 		}
@@ -104,7 +107,11 @@ func (a *application) urlRulesEditor(c *ui.Context, e *entry) {
 				a.touch(e)
 			}
 		})
-		a.urlMatchPreviewBox(c, e)
+		if len(e.URLs) > 0 {
+			ui.Collapsible(c, "测试网址匹配", &a.urlPreviewOpen, func() {
+				a.urlMatchPreviewBox(c, e)
+			})
+		}
 	})
 }
 
@@ -142,38 +149,49 @@ func (a *application) urlMatchPreviewBox(c *ui.Context, e *entry) {
 	if len(e.URLs) == 0 {
 		return
 	}
-	ui.Column(c).Gap(6).Padding(10).Background(a.palette.alternate).Radius(6).AlignItems(ui.Stretch).Children(func() {
-		ui.Text(c, "匹配预览（仅判断候选规则，不读取密码）").FontSize(12).TextColor(muted)
-		svInput(c.Key("url-preview-"+e.ID), &e.urlPreview).Placeholder("输入测试网址，例如 https://sub.example.com/login").Label("测试匹配网址")
+	p := a.palette
+	ui.Column(c).Gap(8).Padding(12).Background(p.surface).Border(1, p.line).Radius(svRadiusControl).AlignItems(ui.Stretch).Children(func() {
+		ui.Text(c, "输入任意网页地址，实时检查会命中哪条规则（不读取密码）。").FontSize(12).TextColor(p.muted)
+		svInput(c.Key("url-preview-"+e.ID), &e.urlPreview).Placeholder("例如 https://sub.example.com/login").Label("测试匹配网址")
 		if strings.TrimSpace(e.urlPreview) == "" {
 			return
 		}
 		res := urlmatch.Evaluate(e.urlPreview, e.URLs)
 		if res.TargetErr != nil {
-			ui.Text(c, "测试网址无效：请输入完整的 http/https 网址（不含账号信息）").FontSize(12).TextColor(a.palette.danger)
+			ui.Text(c, "网址格式无效：请输入完整的 http:// 或 https:// 网址（不含账号信息）").FontSize(12).TextColor(p.danger)
 			return
 		}
 		if res.Candidate {
-			ui.Text(c, fmt.Sprintf("命中候选（%d 条规则命中）· 实际填充仍须独立验证来源与权限", len(res.MatchedIndexes))).FontSize(12).Bold().TextColor(accent)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				svBadge(c, fmt.Sprintf("命中 %d 条规则", len(res.MatchedIndexes)), p.success, p.successBG, p.successBorder)
+				ui.Text(c, "可作为该网页的匹配候选").FontSize(12).TextColor(p.muted)
+			})
 		} else {
-			ui.Text(c, "未命中任何启用规则").FontSize(12).TextColor(muted)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				svBadge(c, "未命中", p.muted, p.alternate, p.line)
+				ui.Text(c, "当前启用规则均未匹配此网址").FontSize(12).TextColor(p.muted)
+			})
 		}
 		for _, rr := range res.Rules {
-			prefix := "未命中"
-			color := muted
+			statusText := "未命中"
+			fg, bg, border := p.muted, p.alternate, p.line
 			switch rr.Status {
 			case urlmatch.StatusMatch:
-				prefix = "命中"
-				color = accent
+				statusText = "命中"
+				fg, bg, border = p.success, p.successBG, p.successBorder
 			case urlmatch.StatusDisabled:
-				prefix = "已停用"
+				statusText = "已停用"
 			case urlmatch.StatusNotEvaluated:
-				prefix = "未参与"
+				statusText = "未参与"
 			case urlmatch.StatusInvalidRule:
-				prefix = "规则无效"
-				color = a.palette.danger
+				statusText = "规则无效"
+				fg, bg, border = p.danger, p.dangerBG, p.dangerBorder
 			}
-			ui.Text(c, fmt.Sprintf("#%d [%s] %s — %s", rr.Index+1, prefix, rr.Rule.Value, rr.Reason)).FontSize(12).TextColor(color)
+			ui.Row(c.Key(fmt.Sprintf("url-res-%d", rr.Index))).Gap(8).AlignItems(ui.Center).Children(func() {
+				svBadge(c, statusText, fg, bg, border)
+				ui.Text(c, rr.Rule.Value).FontSize(12).Bold().TextColor(p.ink).SingleLine()
+				ui.Text(c, rr.Reason).FontSize(12).TextColor(p.muted).Grow(1).SingleLine()
+			})
 		}
 	})
 }

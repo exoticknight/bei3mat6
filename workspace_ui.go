@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -251,9 +252,11 @@ func (a *application) sidebarView(c *ui.Context, compact bool) {
 						ui.Box(c).Height(6)
 					}
 					count := a.scopeCount(sc.key)
-					active := !a.settingsPage && !a.toolsPage && !a.audit.open && a.activeTag == "" && a.filter == sc.key
+					active := !a.settingsPage && !a.toolsPage && !a.audit.open && a.filter == sc.key
 					a.navRow(c, "nav-"+sc.key, sc.icon, displayScope(sc.key), count, active, func() {
-						a.activeTag = ""
+						if sc.key == "回收站" || sc.key == "归档" {
+							a.activeTag = ""
+						}
 						a.drawerOpen = false
 						a.navigate("filter:" + sc.key)
 					})
@@ -284,9 +287,19 @@ func (a *application) sidebarView(c *ui.Context, compact bool) {
 							tName := tag
 							active := !a.settingsPage && !a.toolsPage && !a.audit.open && a.activeTag == tName
 							a.navRow(c, "tag-"+tName, "tag", tName, tagCounts[tName], active, func() {
-								a.activeTag = tName
+								if a.activeTag == tName {
+									a.activeTag = ""
+								} else {
+									a.activeTag = tName
+								}
 								a.drawerOpen = false
-								a.navigate("filter:全部条目")
+								targetFilter := a.filter
+								if targetFilter == "" || targetFilter == "回收站" || targetFilter == "归档" {
+									targetFilter = "全部条目"
+								}
+								if a.settingsPage || a.toolsPage || a.audit.open || targetFilter != a.filter {
+									a.navigate("filter:" + targetFilter)
+								}
 							})
 						}
 					}
@@ -440,16 +453,7 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 	col.Children(func() {
 		ui.Column(c).Padding(16, 14, 10).Gap(10).AlignItems(ui.Stretch).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				scopeTitle := displayScope(a.filter)
-				if a.activeTag != "" {
-					scopeTitle = "#" + a.activeTag
-				}
-				ui.Text(c, scopeTitle).FontSize(16).Bold().Grow(1).SingleLine()
-				if a.activeTag != "" {
-					if iconButton(c, "close", "清除标签筛选").Clicked() {
-						a.activeTag = ""
-					}
-				}
+				ui.Text(c, displayScope(a.filter)).FontSize(16).Bold().Grow(1).SingleLine()
 				if a.filter == "回收站" {
 					trashedTotal := 0
 					for _, x := range a.entries {
@@ -477,6 +481,19 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 					}).Label("+ 新建")
 				}
 			})
+
+			if a.activeTag != "" && a.filter != "回收站" && a.filter != "归档" {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					pill := ui.ButtonBase(c.Key("clear-active-tag")).Padding(3, 10).Gap(5).Radius(999).Background(p.accentSoft).Border(1, p.infoBorder).TextColor(p.accent).Label("清除标签筛选").Cursor(ui.CursorPointer)
+					pill.Children(func() {
+						ui.Text(c, "#"+a.activeTag).FontSize(11).Bold()
+						nativeIcon(c, "close", 11)
+					})
+					if pill.Clicked() {
+						a.activeTag = ""
+					}
+				})
+			}
 
 			query := a.query
 			sf := svSearchField(c.Key("entry-search"), &query).Placeholder("搜索标题、网址、标签或账号").Label("搜索条目")
@@ -521,71 +538,7 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 					b.Background(p.hover)
 				}
 				b.ContextMenu(func(m *ui.Menu) {
-					if e.TrashedAt == 0 {
-						account := e.searchAccount
-						if !e.summaryOnly && e.Login != nil {
-							account = e.Login.Username
-						} else if !e.summaryOnly && e.TOTP != nil {
-							account = e.TOTP.Account
-						}
-						if (e.Kind == "login" || e.Kind == "totp") && account != "" {
-							if m.Item("复制账号").Chosen() {
-								a.copy(c, account)
-							}
-						}
-						if e.Kind == "login" {
-							if m.Item("复制密码").Chosen() {
-								a.navigate("select:" + e.ID)
-								if cur := a.current(); cur != nil && cur.ID == e.ID {
-									if cur.Login != nil && cur.Login.Password != "" && cur.keepSecrets&secretField("密码") == 0 {
-										a.copy(c, cur.Login.Password)
-									} else {
-										a.fetchSecret(cur, "密码", true)
-									}
-								}
-							}
-						} else if e.Kind == "card" {
-							if m.Item("复制卡号").Chosen() {
-								a.navigate("select:" + e.ID)
-								if cur := a.current(); cur != nil && cur.ID == e.ID {
-									if cur.Card != nil && cur.Card.Number != "" && cur.keepSecrets&secretField("卡号") == 0 {
-										a.copy(c, cur.Card.Number)
-									} else {
-										a.fetchSecret(cur, "卡号", true)
-									}
-								}
-							}
-						}
-						m.Separator()
-						if m.Item("编辑").Chosen() {
-							a.navigate("select:" + e.ID)
-							if cur := a.current(); cur != nil && !cur.summaryOnly {
-								a.beginEditing(cur)
-							}
-						}
-						favLabel := "收藏"
-						if e.Favorite {
-							favLabel = "取消收藏"
-						}
-						if m.Item(favLabel).Chosen() {
-							a.toggleFavorite(e)
-						}
-						archLabel := "归档"
-						if e.Archived {
-							archLabel = "取消归档"
-						}
-						if m.Item(archLabel).Chosen() {
-							a.toggleArchive(e)
-						}
-						m.Separator()
-						if m.Item("移入回收站").Danger().Chosen() {
-							a.trashEntry(e)
-						}
-					} else {
-						if m.Item("还原资料").Chosen() {
-							a.restoreTrashedEntry(e)
-						}
-					}
+					a.entryContextMenu(c, m, e)
 				})
 				b.Children(func() {
 					tileBG := p.alternate
@@ -594,7 +547,7 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 						tileBG = p.accentSoft
 						tileFG = p.accent
 					}
-					ui.Row(c).Size(32, 32).Radius(8).Background(tileBG).TextColor(tileFG).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+					ui.Row(c).Size(32, 32).Radius(svRadiusControl).Background(tileBG).TextColor(tileFG).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 						nativeIcon(c, kindIcon(e.Kind), 16)
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
@@ -605,6 +558,9 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 						}
 						ui.Text(c, sub).FontSize(12).TextColor(p.muted).SingleLine()
 					})
+					if len(e.Attachments) > 0 {
+						ui.Box(c).TextColor(p.tertiary).Children(func() { nativeIcon(c, "paperclip", 12) })
+					}
 					if e.Favorite {
 						ui.Box(c).TextColor(p.warning).Children(func() { nativeIcon(c, "star", 13) })
 					}
@@ -623,7 +579,7 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 		e := a.current()
 		if narrow && e != nil && a.focusDetail {
 			ui.Row(c).Padding(8, 16).Border(1, p.line).BorderWidth(0, 0, 1, 0).Children(func() {
-				if ui.Button(c, "← 返回列表").Clicked() {
+				if svCompactButton(c, "← 返回列表").Clicked() {
 					a.navigate("list")
 				}
 			})
@@ -639,7 +595,7 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 			if a.detailError != "" {
 				ui.Column(c).Fill().AlignItems(ui.Center).Justify(ui.Center).Gap(12).Padding(24).Children(func() {
 					ui.Text(c, a.detailError).TextColor(p.danger)
-					if ui.Button(c, "重试").Clicked() {
+					if svButton(c, "重试").Clicked() {
 						a.detailError = ""
 						a.ensureCurrentView()
 					}
@@ -666,10 +622,10 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 				ui.Text(c, "添加第一条资料").FontSize(22).Bold()
 				ui.Text(c, "所有密码、动态口令、卡片与加密附件都将保存在本地 v1 加密库中。").FontSize(13).TextColor(p.muted)
 				ui.Row(c).Gap(10).Children(func() {
-					if ui.PrimaryButton(c, "添加密码").Clicked() {
+					if svPrimaryButton(c, "添加密码").Clicked() {
 						a.add("login")
 					}
-					if a.synthetic && len(a.known) == 0 && a.dirty && ui.Button(c, "保存合成样例").Label("保存全部更改").Clicked() {
+					if a.synthetic && len(a.known) == 0 && a.dirty && svButton(c, "保存合成样例").Label("保存全部更改").Clicked() {
 						a.save()
 					}
 				})
@@ -739,7 +695,7 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 						}
 					}
 				}).Label("更多操作")
-				if a.synthetic && len(a.known) == 0 && a.dirty && ui.PrimaryButton(c, "保存合成样例").Label("保存全部更改").Clicked() {
+				if a.synthetic && len(a.known) == 0 && a.dirty && svCompactPrimaryButton(c, "保存合成样例").Label("保存全部更改").Clicked() {
 					a.save()
 				}
 			}
@@ -756,12 +712,12 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 						})
 					}
 					if e.TrashedAt > 0 {
-						ui.Row(c).Padding(10, 14).Gap(8).Radius(8).Background(p.warningBG).Border(1, p.warningBorder).AlignItems(ui.Center).Children(func() {
+						ui.Row(c).Padding(10, 14).Gap(8).Radius(svRadiusControl).Background(p.warningBG).Border(1, p.warningBorder).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, "此资料在回收站中，不参与常规搜索。").FontSize(13).TextColor(p.warning).Grow(1)
-							if !a.editing && ui.Button(c, "还原").FontSize(12).Clicked() {
+							if !a.editing && svCompactButton(c, "还原").Clicked() {
 								a.restoreTrashedEntry(e)
 							}
-							if !a.editing && ui.Button(c, "彻底删除").FontSize(12).TextColor(p.danger).Clicked() {
+							if !a.editing && svCompactButton(c, "彻底删除").TextColor(p.danger).Clicked() {
 								a.confirmDelete = true
 							}
 						})
@@ -774,7 +730,11 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 					}
 
 					if a.editing {
-						ui.Text(c, "编辑"+kindName(e.Kind)).FontSize(22).Bold()
+						heading := "编辑" + kindName(e.Kind)
+						if a.newEditing {
+							heading = "新建" + kindName(e.Kind)
+						}
+						ui.Text(c, heading).FontSize(22).Bold()
 					} else {
 						ui.Column(c).Gap(4).Children(func() {
 							ui.Text(c, e.Title).FontSize(24).Bold()
@@ -784,10 +744,6 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 
 					ui.Column(c.Key(e.ID)).Gap(16).AlignItems(ui.Stretch).Children(func() {
 						if a.editing {
-							label(c, "标题")
-							if svInput(c, &e.Title).Label("编辑标题").Changed() {
-								a.touch(e)
-							}
 							a.editor(c, e)
 						} else {
 							a.readEntry(c, e)
@@ -799,11 +755,123 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 	})
 }
 
+func (a *application) entryContextMenu(c *ui.Context, m *ui.Menu, e *entry) {
+	if e.TrashedAt > 0 {
+		if m.Item("还原资料").Chosen() {
+			a.restoreTrashedEntry(e)
+		}
+		return
+	}
+	account := e.searchAccount
+	if !e.summaryOnly && e.Login != nil {
+		account = e.Login.Username
+	} else if !e.summaryOnly && e.TOTP != nil {
+		account = e.TOTP.Account
+	}
+	if (e.Kind == "login" || e.Kind == "totp") && account != "" {
+		if m.Item("复制账号").Chosen() {
+			a.copy(c, account)
+		}
+	}
+	switch e.Kind {
+	case "login":
+		if m.Item("复制密码").Chosen() {
+			a.copyEntrySecret(c, e, "密码", func(cur *entry) string {
+				if cur.Login != nil {
+					return cur.Login.Password
+				}
+				return ""
+			})
+		}
+		if !e.summaryOnly && e.Login != nil {
+			urlTarget := strings.TrimSpace(e.Login.URL)
+			if isHTTPURL(urlTarget) && m.Item("在浏览器中打开").Chosen() {
+				if a.win != nil {
+					go func() { _ = mygo.Shell.OpenExternal(urlTarget) }()
+				}
+			}
+		}
+	case "card":
+		if m.Item("复制卡号").Chosen() {
+			a.copyEntrySecret(c, e, "卡号", func(cur *entry) string {
+				if cur.Card != nil {
+					return cur.Card.Number
+				}
+				return ""
+			})
+		}
+	case "phone":
+		if m.Item("复制电话号码").Chosen() {
+			a.copyEntrySecret(c, e, "电话号码", func(cur *entry) string {
+				if cur.Phone != nil {
+					return strings.TrimSpace(cur.Phone.DialCode + " " + cur.Phone.Number)
+				}
+				return ""
+			})
+		}
+	case "text":
+		if !e.summaryOnly && e.Text != nil && e.Text.Body != "" {
+			if m.Item("复制正文").Chosen() {
+				a.copy(c, e.Text.Body)
+			}
+		}
+	}
+	m.Separator()
+	if m.Item("编辑").Chosen() {
+		a.navigate("select:" + e.ID)
+		if cur := a.current(); cur != nil && !cur.summaryOnly {
+			a.beginEditing(cur)
+		}
+	}
+	favLabel := "收藏"
+	if e.Favorite {
+		favLabel = "取消收藏"
+	}
+	if m.Item(favLabel).Chosen() {
+		a.toggleFavorite(e)
+	}
+	archLabel := "归档"
+	if e.Archived {
+		archLabel = "取消归档"
+	}
+	if m.Item(archLabel).Chosen() {
+		a.toggleArchive(e)
+	}
+	m.Separator()
+	if m.Item("移入回收站").Danger().Chosen() {
+		a.trashEntry(e)
+	}
+}
+
+func (a *application) copyEntrySecret(c *ui.Context, e *entry, fieldName string, plain func(*entry) string) {
+	a.navigate("select:" + e.ID)
+	cur := a.current()
+	if cur == nil || cur.ID != e.ID {
+		return
+	}
+	if v := plain(cur); v != "" && cur.keepSecrets&secretField(fieldName) == 0 {
+		a.copy(c, v)
+		return
+	}
+	a.fetchSecret(cur, fieldName, true)
+}
+
+func isHTTPURL(s string) bool {
+	lower := strings.ToLower(strings.TrimSpace(s))
+	return strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://")
+}
+
 func (a *application) emptyListStateView(c *ui.Context) {
 	p := a.palette
 	icon, msg, actionLabel := "grid", "暂无资料", ""
 	var onAction func()
 	switch {
+	case strings.TrimSpace(a.query) != "" && a.activeTag != "":
+		icon, msg, actionLabel = "search", fmt.Sprintf("没有同时匹配「%s」与 #%s 的资料", strings.TrimSpace(a.query), a.activeTag), "重置筛选"
+		onAction = func() {
+			a.activeTag = ""
+			a.navigate("query:")
+		}
 	case strings.TrimSpace(a.query) != "":
 		icon, msg, actionLabel = "search", "没有匹配「"+strings.TrimSpace(a.query)+"」的资料", "清除搜索"
 		onAction = func() { a.navigate("query:") }
