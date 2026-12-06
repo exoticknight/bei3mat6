@@ -57,32 +57,27 @@ func (a *application) pruneToasts(now time.Time) {
 }
 
 func (a *application) renderToasts(c *ui.Context) {
-	a.pruneToasts(c.Now())
 	if len(a.toasts) == 0 {
 		return
 	}
-	p := a.palette
-	ui.Overlay(c, func() {
-		ui.Column(c).Fill().Padding(16, 20).AlignItems(ui.End).Justify(ui.End).Children(func() {
-			ui.Column(c).Gap(8).AlignItems(ui.End).Children(func() {
-				for _, t := range a.toasts {
-					fg, bg, border, icon := p.ink, p.elevated, p.input, "shield"
-					switch t.level {
-					case statusSuccess:
-						fg, bg, border, icon = p.success, p.successBG, p.successBorder, "check"
-					case statusWarn:
-						fg, bg, border, icon = p.warning, p.warningBG, p.warningBorder, "alert-triangle"
-					case statusError:
-						fg, bg, border, icon = p.danger, p.dangerBG, p.dangerBorder, "alert-triangle"
-					}
-					ui.Row(c.Key(t.id)).Padding(10, 14).Gap(8).Radius(10).Background(bg).Border(1, border).AlignItems(ui.Center).MaxWidth(420).Children(func() {
-						ui.Box(c).TextColor(fg).Children(func() { nativeIcon(c, icon, 15) })
-						ui.Text(c, t.text).FontSize(13).TextColor(fg)
-					})
-				}
-			})
+	pending := a.toasts
+	a.toasts = nil
+	for _, t := range pending {
+		kind := "info"
+		switch t.level {
+		case statusSuccess:
+			kind = "success"
+		case statusWarn:
+			kind = "warning"
+		case statusError:
+			kind = "error"
+		}
+		c.AddToast(ui.Toast{
+			Title:   t.text,
+			Type:    kind,
+			Timeout: 3 * time.Second,
 		})
-	})
+	}
 }
 
 // renderModal displays a centered elevated dialog over the dimmed workspace so

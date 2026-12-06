@@ -2,12 +2,19 @@ package main
 
 import (
 	f "bei3mat6.mygo/internal/vaultformat"
+	s "bei3mat6.mygo/internal/vaultstore"
 	w "bei3mat6.mygo/internal/workerwire"
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
+
+func isRevisionConflict(err error) bool {
+	return err != nil && (errors.Is(err, s.ErrConflict) || strings.Contains(err.Error(), "revision conflict"))
+}
 
 func secretField(name string) uint16 {
 	switch name {
@@ -46,7 +53,7 @@ func (a *application) evictSavedViews() {
 }
 func (a *application) ensureCurrentView() {
 	e := a.current()
-	if e == nil || !e.summaryOnly || a.worker == nil || a.detailLoading || a.detailError != "" {
+	if e == nil || !e.summaryOnly || a.worker == nil || a.detailLoading || a.detailError != "" || a.draftSaving {
 		return
 	}
 	a.detailLoading = true
@@ -62,6 +69,12 @@ func (a *application) ensureCurrentView() {
 			}
 			a.detailLoading = false
 			if err != nil {
+				if isRevisionConflict(err) && (a.state.Revision != revision || a.draftSaving) {
+					if a.win != nil {
+						a.win.Invalidate()
+					}
+					return
+				}
 				a.status = "读取失败：" + err.Error()
 				a.detailError = "暂时无法读取资料"
 				return
@@ -80,6 +93,10 @@ func (a *application) ensureCurrentView() {
 }
 func (a *application) fetchSecret(e *entry, name string, copyValue bool) {
 	if e == nil || a.worker == nil {
+		return
+	}
+	if a.draftSaving {
+		a.waitForDraft(func() { a.fetchSecret(e, name, copyValue) })
 		return
 	}
 	id, check, err := entrySecretLocation(e)
@@ -103,6 +120,10 @@ func (a *application) fetchSecret(e *entry, name string, copyValue bool) {
 				return
 			}
 			if err != nil {
+				if isRevisionConflict(err) && a.state.Revision != revision {
+					a.fetchSecret(e, name, copyValue)
+					return
+				}
 				a.status = "读取失败：" + err.Error()
 				return
 			}
@@ -132,7 +153,7 @@ func (a *application) ensureOTP(e *entry, now time.Time) {
 		a.otpEnd = 0
 		a.otpProfile = profile
 	}
-	if a.otpEnd > now.Unix() || a.otpLoading || a.worker == nil {
+	if a.otpEnd > now.Unix() || a.otpLoading || a.worker == nil || a.draftSaving {
 		return
 	}
 	id, check, err := entrySecretLocation(e)
@@ -179,6 +200,12 @@ func (a *application) ensureOTP(e *entry, now time.Time) {
 				return
 			}
 			if err != nil {
+				if isRevisionConflict(err) && (a.state.Revision != revision || a.draftSaving) {
+					if a.win != nil {
+						a.win.Invalidate()
+					}
+					return
+				}
 				a.status = "读取动态口令失败"
 				return
 			}

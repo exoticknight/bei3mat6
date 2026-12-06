@@ -269,6 +269,10 @@ func (a *application) totpCodeView(c *ui.Context, e *entry) {
 		return
 	}
 	v.Digits, v.Period = uint32(digits), uint32(period)
+	if e.keepSecrets&wire.SecretTOTP == 0 && strings.TrimSpace(v.Secret) == "" {
+		ui.Text(c, "填写 Base32 密钥或导入二维码后，此处将实时显示动态码").FontSize(13).TextColor(a.palette.muted)
+		return
+	}
 	var code, nextCode string
 	var remaining uint32
 	var err error

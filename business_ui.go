@@ -558,6 +558,9 @@ func (a *application) saveDraft(lock bool) {
 				for _, id := range ids {
 					a.draftIDs[id] = true
 				}
+				if a.win != nil {
+					a.win.Invalidate()
+				}
 				a.recomputeDirty()
 			} else {
 				a.status = "草稿暂存失败：" + err.Error()
