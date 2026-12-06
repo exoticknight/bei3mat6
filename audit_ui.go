@@ -183,12 +183,9 @@ func (a *application) auditView(c *ui.Context) {
 	for _, e := range a.entries {
 		titleByID[e.ID] = e.Title
 	}
-	width, _ := c.Size()
-	panelW := min(float32(820), max(float32(300), width-56))
-
-	ui.Column(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Background(p.surface).Children(func() {
-		ui.Column(c).Padding(20, 28, 14).AlignItems(ui.Center).Border(1, p.line).BorderWidth(0, 0, 1, 0).Children(func() {
-			ui.Row(c).Width(panelW).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Background(p.surface).Children(func() {
+		ui.Column(c).Padding(20, 28, 14).AlignItems(ui.Stretch).Border(1, p.line).BorderWidth(0, 0, 1, 0).Children(func() {
+			ui.Row(c).MaxWidth(820).Gap(10).AlignItems(ui.Center).Children(func() {
 				if iconButton(c, "back", "返回资料").Clicked() {
 					a.audit.open = false
 				}
@@ -207,8 +204,8 @@ func (a *application) auditView(c *ui.Context) {
 			})
 		})
 		ui.Scroll(c.Key("audit-findings")).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).Padding(20, 28, 32).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Width(panelW).Gap(16).AlignItems(ui.Stretch).Children(func() {
+			ui.Column(c).Padding(20, 28, 32).AlignItems(ui.Stretch).Children(func() {
+				ui.Column(c).MaxWidth(820).Gap(16).AlignItems(ui.Stretch).Children(func() {
 					ui.Text(c, "在隔离进程中检查登录资料与银行卡健康状态，不导出或留存密码副本。").FontSize(13).TextColor(p.muted)
 					if a.audit.running {
 						ui.Column(c).Padding(14, 16).Gap(8).Radius(10).Background(p.infoBG).Border(1, p.infoBorder).AlignItems(ui.Stretch).Children(func() {

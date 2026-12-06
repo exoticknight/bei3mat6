@@ -173,14 +173,14 @@ func (a *application) toolsView(c *ui.Context) {
 			a.restoreForm(c)
 			return
 		}
-		formInput(c, "操作当前主密码", "当前主密码", &a.toolPassword, true)
+		a.formInput(c, "操作当前主密码", "当前主密码", &a.toolPassword, true)
 		if a.toolAction == "password" {
-			formInput(c, "操作新主密码", "新主密码", &a.toolNew, true)
+			a.formInput(c, "操作新主密码", "新主密码", &a.toolNew, true)
 			a.svPasswordStrength(c, a.toolNew, 12)
 			if a.toolNew == "" {
 				label(c, "建议 12 个字符以上，不强制限制")
 			}
-			formInput(c, "操作确认主密码", "确认主密码", &a.toolConfirm, true)
+			a.formInput(c, "操作确认主密码", "确认主密码", &a.toolConfirm, true)
 			a.masterGenerator(c, &a.toolNew)
 		}
 

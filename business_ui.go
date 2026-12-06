@@ -180,6 +180,17 @@ func (a *application) settingsView(c *ui.Context) {
 						ui.Text(c, "复制后不会自动清除剪贴板。").FontSize(12).TextColor(p.warning)
 					})
 				}
+				divider(c)
+				ui.Row(c).MinHeight(64).Padding(12, 0).Gap(20).AlignItems(ui.Center).Children(func() {
+					ui.Column(c).Grow(1).Gap(2).Children(func() {
+						ui.Text(c, "切换窗口时自动隐藏明文").FontSize(14).Bold()
+						ui.Text(c, "本机偏好，默认开启；关闭后切去其他应用时不会立即收起已展开的密码或二维码。").FontSize(12).TextColor(p.muted)
+					})
+					hideOnBlur := !a.local.KeepSecretsOnBlur
+					if ui.Checkbox(c, &hideOnBlur, "开启").Label("切换窗口时自动隐藏明文").Changed() {
+						a.setHideSecretsOnBlur(a.local.KeepSecretsOnBlur)
+					}
+				})
 			})
 		case 2:
 			svFieldGroup(c, p, func() {
@@ -214,11 +225,6 @@ func (a *application) settingsView(c *ui.Context) {
 	}, func() {
 		if ui.Button(c, "返回资料").Label("返回条目").Clicked() {
 			a.settingsPage = false
-		}
-		if a.settingsTab == 1 {
-			if ui.PrimaryButton(c, "保存").Label("应用并保存设置").Clicked() {
-				a.applySecuritySettings()
-			}
 		}
 	})
 }
@@ -258,13 +264,17 @@ func (a *application) durationSetting(c *ui.Context, title string, raw *string, 
 				for _, o := range options {
 					if o.name == selected {
 						*raw = o.seconds
+						a.applySecuritySettings()
 					}
 				}
 			}
 			if selected == "自定义" {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.TextInput(c, raw).Label(title + "秒数").Grow(1).MinWidth(0)
+					inp := ui.TextInput(c, raw).Label(title + "秒数").Grow(1).MinWidth(0)
 					ui.Text(c, "秒").FontSize(12).TextColor(muted)
+					if inp.Submitted() || ui.Button(c, "应用").FontSize(12).Clicked() {
+						a.applySecuritySettings()
+					}
 				})
 			}
 		})

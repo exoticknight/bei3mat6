@@ -33,8 +33,24 @@ func (a *application) handleShortcuts(c *ui.Context) {
 		a.add("login")
 		return
 	}
+	if !a.editing && !a.settingsPage && !a.toolsPage && !a.audit.open {
+		if c.Shortcut(0, ui.KeyDown) {
+			a.selectRelativeEntry(1)
+			return
+		}
+		if c.Shortcut(0, ui.KeyUp) {
+			a.selectRelativeEntry(-1)
+			return
+		}
+	}
 	if c.Shortcut(0, ui.KeyEscape) {
 		switch {
+		case a.confirmDelete:
+			a.confirmDelete = false
+		case a.confirmEmptyTrash:
+			a.confirmEmptyTrash = false
+		case a.confirmRestoreHistory:
+			a.confirmRestoreHistory = false
 		case a.vaultMenu:
 			a.vaultMenu = false
 		case a.moreMenu:
@@ -44,7 +60,11 @@ func (a *application) handleShortcuts(c *ui.Context) {
 		case a.gen.open:
 			a.gen.open = false
 		case a.editing:
-			a.cancelEditing()
+			if cur := a.current(); cur != nil && cur.changed {
+				a.pending = "ui:cancel-edit"
+			} else {
+				a.cancelEditing()
+			}
 		case a.query != "":
 			a.navigate("query:")
 		}

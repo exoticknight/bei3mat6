@@ -15,6 +15,30 @@ import (
 )
 
 var fieldKinds = []string{"文本", "秘密", "网址", "布尔"}
+
+func (a *application) addTagFromDraft(e *entry, quiet bool) bool {
+	tag := strings.TrimSpace(e.tagDraft)
+	if tag == "" {
+		return false
+	}
+	if len(tag) > 64 {
+		if !quiet {
+			a.notify(statusWarn, "标签无效：请输入 1–64 字节的标签")
+		}
+		return false
+	}
+	if slices.Contains(e.Tags, tag) {
+		e.tagDraft = ""
+		if !quiet {
+			a.notify(statusInfo, "这个标签已添加")
+		}
+		return false
+	}
+	e.Tags = append(e.Tags, tag)
+	e.tagDraft = ""
+	a.touch(e)
+	return true
+}
 var fieldCodes = []string{"text", "secret", "url", "boolean"}
 
 func (a *application) extensionsEditor(c *ui.Context, e *entry) {
@@ -107,20 +131,16 @@ func (a *application) extensionsEditor(c *ui.Context, e *entry) {
 			}
 		}
 		ui.Row(c).Gap(8).Children(func() {
-			ui.TextInput(c, &e.tagDraft).Label("新标签").Placeholder("输入标签").MinWidth(0).Grow(1)
-			if ui.Button(c, "添加标签").Disabled(len(e.Tags) >= 64).Clicked() {
-				tag := strings.TrimSpace(e.tagDraft)
-				if tag == "" || len(tag) > 64 {
-					a.status = "标签无效：请输入 1–64 字节的标签"
-					return
+			tagInput := ui.TextInput(c, &e.tagDraft).Label("新标签").Placeholder("输入标签后按回车添加").MinWidth(0).Grow(1)
+			addClicked := ui.Button(c, "添加标签").Disabled(len(e.Tags) >= 64).Clicked()
+			if (tagInput.Submitted() || addClicked) && len(e.Tags) < 64 {
+				if strings.TrimSpace(e.tagDraft) == "" {
+					if addClicked {
+						a.notify(statusWarn, "标签无效：请输入 1–64 字节的标签")
+					}
+				} else {
+					a.addTagFromDraft(e, false)
 				}
-				if slices.Contains(e.Tags, tag) {
-					a.status = "这个标签已添加"
-					return
-				}
-				e.Tags = append(e.Tags, tag)
-				e.tagDraft = ""
-				a.touch(e)
 			}
 		})
 	})
@@ -141,7 +161,8 @@ func (a *application) readExtensions(c *ui.Context, e *entry) {
 					if b.Clicked() {
 						a.activeTag = tName
 						a.tagsExpanded = true
-						a.navigate("filter:全部条目")
+						a.filter = "全部条目"
+						a.notify(statusInfo, "已按标签 #"+tName+" 筛选")
 					}
 				}
 			})

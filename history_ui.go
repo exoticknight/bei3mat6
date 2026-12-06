@@ -109,7 +109,8 @@ func (a *application) readHistory(c *ui.Context, e *entry) {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, fmt.Sprintf("#%d · %s · %s", idx+1, ts, snap.Title)).FontSize(13).Bold().Grow(1)
 					if e.TrashedAt == 0 && !e.changed && ui.Button(c.Key(fmt.Sprintf("restore-hist-%d", idx)), "回滚到此版本").FontSize(12).Clicked() {
-						a.restoreHistorySnapshot(e, idx)
+						a.confirmRestoreHistory = true
+						a.confirmRestoreHistoryIdx = idx
 					}
 				})
 				summary := historySummaryText(e.Kind, snap)

@@ -249,7 +249,7 @@ func (a *application) recomputeDirty() {
 }
 func (a *application) cancelEditing() {
 	if a.draftSaving {
-		a.status = "草稿正在暂存，请稍后取消"
+		a.waitForDraft(func() { a.cancelEditing() })
 		return
 	}
 	e := a.current()
@@ -279,7 +279,7 @@ func (a *application) cancelEditing() {
 	if len(a.draftIDs) > 0 && a.worker != nil {
 		a.saveDraft(false)
 	}
-	a.status = "已取消编辑"
+	a.notify(statusInfo, "已取消编辑")
 }
 func (a *application) navigate(action string) {
 	if (action == "settings" || action == "tools" || action == "import" || action == "backup" || action == "transfer") && a.blockWritesDuringSummaryScan() {
@@ -309,6 +309,7 @@ func (a *application) performNavigation(action string) {
 	a.moreMenu = false
 	a.confirmDelete = false
 	a.confirmEmptyTrash = false
+	a.confirmRestoreHistory = false
 	a.editLinks = false
 	if action != "audit" {
 		a.audit.open = false
@@ -350,22 +351,26 @@ func (a *application) performNavigation(action string) {
 		}
 	case strings.HasPrefix(action, "query:"):
 		a.query = strings.TrimPrefix(action, "query:")
-		a.selected = ""
-		a.focusDetail = false
-		a.evictSavedViews()
-		a.hideSecrets()
+		if cur := a.current(); cur == nil || !a.matches(cur) {
+			a.selected = ""
+			a.focusDetail = false
+			a.evictSavedViews()
+			a.hideSecrets()
+		}
 	case strings.HasPrefix(action, "filter:"):
 		a.filter = strings.TrimPrefix(action, "filter:")
 		a.selected, a.focusDetail = "", false
 	case action == "list":
 		a.selected, a.focusDetail = "", false
+	case action == "cancel-edit":
+		// Already cancelled or saved before performNavigation.
 	case action == "settings":
 		a.openSettings()
 	case action == "audit":
 		a.audit.open = true
 		a.settingsPage = false
 		a.toolsPage = false
-		if !a.audit.running && a.audit.total == 0 {
+		if !a.audit.running && (!a.audit.done || a.audit.revision != a.state.Revision) {
 			a.startAudit()
 		}
 	case action == "tools" || action == "import" || action == "backup" || action == "transfer":

@@ -162,19 +162,19 @@ func (a *application) transferView(c *ui.Context) {
 		a.clearImportPreview()
 	}
 	if strings.HasSuffix(a.toolAction, "kdbx") && importing {
-		if formInput(c, "KDBX 导入密码", "文件密码", &a.toolPassword, true).Changed() {
+		if a.formInput(c, "KDBX 导入密码", "文件密码", &a.toolPassword, true).Changed() {
 			a.clearImportPreview()
 		}
 	}
 	if !importing {
-		formInput(c, "导出当前主密码", "当前主密码", &a.toolPassword, true)
+		a.formInput(c, "导出当前主密码", "当前主密码", &a.toolPassword, true)
 		if strings.HasSuffix(a.toolAction, "kdbx") {
-			formInput(c, "KDBX 导出密码", "导出文件密码", &a.toolNew, true)
+			a.formInput(c, "KDBX 导出密码", "导出文件密码", &a.toolNew, true)
 			a.svPasswordStrength(c, a.toolNew, 12)
 			if a.toolNew == "" {
 				label(c, "建议 12 个字符以上")
 			}
-			formInput(c, "KDBX 确认密码", "确认密码", &a.toolConfirm, true)
+			a.formInput(c, "KDBX 确认密码", "确认密码", &a.toolConfirm, true)
 		}
 		scopeNote := fmt.Sprintf("%d 条资料 · 不含附件原件", a.state.Counts.Entries)
 		if a.toolAction == "export-bitwarden" {

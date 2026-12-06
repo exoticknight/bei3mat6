@@ -43,11 +43,11 @@ func (a *application) openTextExport(e *entry, action string) {
 func (a *application) textExportForm(c *ui.Context) {
 	ui.Text(c, "导出该资料已保存的正文。标题、备注、附件和历史不包含在文件中。").TextColor(muted)
 	fileInput(c, "文本输出路径", "文件位置", &a.toolPath, func() { a.pickToolPath(false) })
-	formInput(c, "文本导出当前主密码", "当前主密码", &a.toolPassword, true)
+	a.formInput(c, "文本导出当前主密码", "当前主密码", &a.toolPassword, true)
 	if a.toolAction == "export-text-age" {
-		formInput(c, "文本导出文件密码", "独立导出密码", &a.toolNew, true)
+		a.formInput(c, "文本导出文件密码", "独立导出密码", &a.toolNew, true)
 		a.svPasswordStrength(c, a.toolNew, 12)
-		formInput(c, "文本导出确认密码", "确认导出密码", &a.toolConfirm, true)
+		a.formInput(c, "文本导出确认密码", "确认导出密码", &a.toolConfirm, true)
 		ui.Text(c, "建议 12 个字符以上且与主密码不同。可使用 age 工具离线解密。").TextColor(muted)
 		ui.Checkbox(c, &a.recoveryConsent, "确认导出 age 加密文件")
 	} else {

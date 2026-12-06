@@ -12,10 +12,11 @@ import (
 // Local metadata only: no credentials or entry contents. It is intentionally
 // independent of the vault's encrypted settings and revision.
 type localPreferences struct {
-	Appearance      string
-	BackupDirectory string
-	Backups         map[string]time.Time
-	RecentVaults    []string
+	Appearance        string
+	BackupDirectory   string
+	Backups           map[string]time.Time
+	RecentVaults      []string
+	KeepSecretsOnBlur bool
 }
 
 func (a *application) loadLocalPreferences() {
@@ -69,7 +70,19 @@ func (a *application) saveLocalPreferences() error {
 func (a *application) setAppearance(theme string) {
 	a.appearance, a.local.Appearance = theme, theme
 	if err := a.saveLocalPreferences(); err != nil {
-		a.status = "外观已生效，本机偏好保存失败：" + err.Error()
+		a.notify(statusWarn, "外观已生效，本机偏好保存失败："+err.Error())
+	}
+}
+func (a *application) setHideSecretsOnBlur(hide bool) {
+	a.local.KeepSecretsOnBlur = !hide
+	if err := a.saveLocalPreferences(); err != nil {
+		a.notify(statusWarn, "设置已生效，本机偏好保存失败："+err.Error())
+		return
+	}
+	if hide {
+		a.notify(statusSuccess, "已开启：切换窗口时自动隐藏明文")
+	} else {
+		a.notify(statusInfo, "已关闭：切换窗口时保持明文显示（仍受自动隐藏计时保护）")
 	}
 }
 func (a *application) backupKey() string {

@@ -76,19 +76,19 @@ func (a *application) restoreForm(c *ui.Context) {
 		if before != a.restoreSource {
 			a.closeRestoreSource()
 		}
-		formInput(c, "输入备份主密码", "备份主密码", &a.toolPassword, true)
+		a.formInput(c, "输入备份主密码", "备份主密码", &a.toolPassword, true)
 		ui.Text(c, "只读验证源文件，恢复到全新位置。").TextColor(muted)
 	case 1:
 		ui.Text(c, filepath.Base(a.restoreSource)).FontSize(18).Bold()
 		ui.Text(c, fmt.Sprintf("%d 条资料 · %d 个附件", a.restoreState.Counts.Entries, a.restoreState.Counts.Blobs)).FontSize(18)
 		ui.Text(c, "包含设置，不含草稿。").TextColor(muted)
 	case 2:
-		formInput(c, "操作新主密码", "新主密码", &a.toolNew, true)
+		a.formInput(c, "操作新主密码", "新主密码", &a.toolNew, true)
 		a.svPasswordStrength(c, a.toolNew, 12)
 		if a.toolNew == "" {
 			label(c, "建议 12 个字符以上，不强制限制")
 		}
-		formInput(c, "操作确认主密码", "再次输入", &a.toolConfirm, true)
+		a.formInput(c, "操作确认主密码", "再次输入", &a.toolConfirm, true)
 		a.masterGenerator(c, &a.toolNew)
 		fileInput(c, "数据输出路径", "保存位置", &a.toolPath, func() { a.pickToolPath(false) })
 		ui.Text(c, "新库使用独立密钥，恢复码默认关闭。").TextColor(muted)

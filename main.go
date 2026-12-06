@@ -153,10 +153,13 @@ type application struct {
 	settingsTab    int
 	dataTab        int
 	urlPreviewOpen bool
-	focusSearch    bool
-	drawerOpen     bool
-	sidebarWidth   float32
-	listWidth      float32
+	focusSearch               bool
+	drawerOpen                bool
+	sidebarWidth              float32
+	listWidth                 float32
+	formShown                 map[string]bool
+	confirmRestoreHistory     bool
+	confirmRestoreHistoryIdx  int
 }
 
 func (a *application) current() *entry {
@@ -240,6 +243,14 @@ func (a *application) matches(e *entry) bool {
 	}
 	if strings.Contains(strings.ToLower(e.Title), q) || strings.Contains(strings.ToLower(account), q) || strings.Contains(strings.ToLower(provider), q) {
 		return true
+	}
+	if !e.summaryOnly && e.Login != nil && strings.Contains(strings.ToLower(e.Login.URL), q) {
+		return true
+	}
+	for _, u := range e.URLs {
+		if strings.Contains(strings.ToLower(u.Value), q) {
+			return true
+		}
 	}
 	for _, tag := range e.Tags {
 		if strings.Contains(strings.ToLower(tag), q) {
@@ -459,7 +470,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	a := &application{workerPath: exe, filter: "全部条目", deleted: map[string]bool{}, kdf: 1, status: "创建新格式合成库，或选择已有测试库"}
+	a := &application{workerPath: exe, filter: "全部条目", deleted: map[string]bool{}, kdf: 1}
 	if !inAppCheck {
 		a.loadLocalPreferences()
 	}
@@ -473,6 +484,10 @@ func main() {
 	}
 	if initial.Path != "" {
 		a.path = initial.Path
+	} else if a.path == "" && !a.creating && len(a.local.RecentVaults) > 0 {
+		if info, err := os.Stat(a.local.RecentVaults[0]); err == nil && !info.IsDir() {
+			a.path = a.local.RecentVaults[0]
+		}
 	}
 	if initial.Appearance != "" {
 		a.appearance = initial.Appearance
@@ -586,7 +601,12 @@ func main() {
 			stopSystemLock()
 			a.clearSession()
 		})
-		a.win.OnBlur(func() { a.hideSecrets(); a.win.Invalidate() })
+		a.win.OnBlur(func() {
+			if !a.local.KeepSecretsOnBlur {
+				a.hideSecrets()
+				a.win.Invalidate()
+			}
+		})
 		_, removeGeneratorTray := a.installGeneratorLauncher()
 		a.win.OnClosed(removeGeneratorTray)
 	})

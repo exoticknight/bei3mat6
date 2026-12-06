@@ -51,11 +51,9 @@ func (a *application) taskScreen(c *ui.Context, title string, body, actions func
 }
 func (a *application) taskPanel(c *ui.Context, title string, back func(), body, actions func()) {
 	p := a.palette
-	width, _ := c.Size()
-	panelWidth := min(float32(680), max(float32(260), width-64))
-	ui.Column(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Background(p.surface).Children(func() {
-		ui.Column(c).Padding(20, 32, 12).AlignItems(ui.Center).Border(1, p.line).BorderWidth(0, 0, 1, 0).Children(func() {
-			ui.Row(c).Width(panelWidth).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Background(p.surface).Children(func() {
+		ui.Column(c).Padding(20, 32, 12).AlignItems(ui.Stretch).Border(1, p.line).BorderWidth(0, 0, 1, 0).Children(func() {
+			ui.Row(c).MaxWidth(680).Gap(10).AlignItems(ui.Center).Children(func() {
 				if back != nil && iconButton(c, "back", "返回").Clicked() {
 					back()
 				}
@@ -63,13 +61,13 @@ func (a *application) taskPanel(c *ui.Context, title string, back func(), body, 
 			})
 		})
 		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).Padding(20, 32, 28).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Width(panelWidth).Gap(16).AlignItems(ui.Stretch).Children(func() { body(); a.taskFeedback(c) })
+			ui.Column(c).Padding(20, 32, 28).AlignItems(ui.Stretch).Children(func() {
+				ui.Column(c).MaxWidth(680).Gap(16).AlignItems(ui.Stretch).Children(func() { body(); a.taskFeedback(c) })
 			})
 		})
 		if actions != nil {
-			ui.Column(c).MinHeight(68).Padding(14, 32).AlignItems(ui.Center).Border(1, p.line).BorderWidth(1, 0, 0, 0).Background(p.nav).Children(func() {
-				ui.Column(c).Width(panelWidth).Gap(10).AlignItems(ui.Stretch).Children(func() {
+			ui.Column(c).MinHeight(68).Padding(14, 32).AlignItems(ui.Stretch).Border(1, p.line).BorderWidth(1, 0, 0, 0).Background(p.nav).Children(func() {
+				ui.Column(c).MaxWidth(680).Gap(10).AlignItems(ui.Stretch).Children(func() {
 					if risk := a.taskRisk(); risk != "" {
 						ui.Text(c, risk).FontSize(12).TextColor(p.warning)
 					}
@@ -79,13 +77,30 @@ func (a *application) taskPanel(c *ui.Context, title string, back func(), body, 
 		}
 	})
 }
-func formInput(c *ui.Context, name, labelText string, value *string, secret bool) ui.Element {
+func (a *application) formInput(c *ui.Context, name, labelText string, value *string, secret bool) ui.Element {
 	var e ui.Element
+	shown := secret && a.formShown[name]
 	ui.Column(c.Key(name)).Gap(7).AlignItems(ui.Stretch).Children(func() {
 		label(c, labelText)
-		e = ui.TextInput(c.Key("input"), value).Label(name).Height(40).Padding(10, 12)
 		if secret {
-			e.Password()
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				e = ui.TextInput(c.Key("input"), value).Label(name).Height(40).Padding(10, 12).Grow(1).MinWidth(0)
+				if !shown {
+					e.Password()
+				}
+				icon, tip := "eye", "显示"+labelText
+				if shown {
+					icon, tip = "eye-off", "隐藏"+labelText
+				}
+				if iconButton(c, icon, tip).Height(40).Width(40).Clicked() {
+					if a.formShown == nil {
+						a.formShown = map[string]bool{}
+					}
+					a.formShown[name] = !a.formShown[name]
+				}
+			})
+		} else {
+			e = ui.TextInput(c.Key("input"), value).Label(name).Height(40).Padding(10, 12)
 		}
 	})
 	return e
@@ -142,6 +157,7 @@ func (a *application) chooseTool(action string) {
 	a.toolCode = ""
 	a.recoveryConsent = false
 	a.failureDetails = false
+	a.formShown = nil
 	a.status = ""
 }
 func (a *application) actionRow(c *ui.Context, icon, title, description string, clicked func()) ui.Element {

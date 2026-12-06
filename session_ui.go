@@ -39,6 +39,11 @@ func (a *application) saveThen(after string) {
 	if all {
 		target = ""
 	}
+	if target != "" {
+		if cur := a.current(); cur != nil && cur.ID == target && strings.TrimSpace(cur.tagDraft) != "" && len(cur.Tags) < 64 {
+			a.addTagFromDraft(cur, true)
+		}
+	}
 	if target != "" && a.confirmDiscardDependents(target, func() { a.saveThen(after) }) {
 		return
 	}
@@ -108,7 +113,7 @@ func (a *application) commitEntryChangesWithAttachments(changes []vaultworker.En
 				return
 			}
 			a.mergeCommitted(deltas, currentView, target, all)
-			a.status = "已保存 · " + time.Now().Format("15:04:05")
+			a.notify(statusSuccess, "已保存 · "+time.Now().Format("15:04:05"))
 			if after == "ui:import-done" {
 				a.selected, a.focusDetail, a.filter = "", false, "全部条目"
 			}
@@ -258,6 +263,9 @@ func (a *application) clearSession() {
 	a.failureDetails = false
 	a.transferDetails = false
 	a.textExportID = ""
+	a.formShown = nil
+	a.confirmRestoreHistory = false
+	a.confirmRestoreHistoryIdx = 0
 	a.entryAdvanced = false
 	a.clearGeneratorHistory()
 	if captureWindowHidden && a.win != nil && a.onSessionLocked == nil {
@@ -485,6 +493,7 @@ func (a *application) unlock() {
 	a.toolCode = ""
 	a.masterPassword = ""
 	a.confirmation = ""
+	a.formShown = nil
 	a.formGenerator.clear()
 	a.generation++
 	generation := a.generation
@@ -527,7 +536,7 @@ func (a *application) unlock() {
 				}
 				switch {
 				case errors.Is(err, vaultstore.ErrUnsupported):
-					a.status = "无法打开：此程序仅支持新建的 v5 资料库，当前文件格式不受支持（原文件未修改）"
+					a.status = "无法打开：此程序仅支持 Vault v1 资料库，当前文件格式不受支持（原文件未修改）"
 				case errors.Is(err, vaultformat.ErrAuth):
 					a.status = "无法打开：请核对主密码或恢复码和所选资料库"
 				case errors.Is(err, vaultstore.ErrLocked):
@@ -627,13 +636,13 @@ func (a *application) welcomeView(c *ui.Context) {
 	a.taskScreen(c, title, func() {
 		picker := fileInput(c, "加密库路径", "文件位置", &a.path, a.pickPath)
 		if a.recoveryMode {
-			formInput(c, "输入恢复码", "恢复码", &a.toolCode, true)
+			a.formInput(c, "输入恢复码", "恢复码", &a.toolCode, true)
 		}
 		passwordLabel := "主密码"
 		if a.recoveryMode {
 			passwordLabel = "新主密码"
 		}
-		input := formInput(c, "输入主密码", passwordLabel, &a.masterPassword, true)
+		input := a.formInput(c, "输入主密码", passwordLabel, &a.masterPassword, true)
 		if a.path != "" && !a.creating && !a.recoveryMode {
 			input.AutoFocus()
 		}
@@ -647,23 +656,30 @@ func (a *application) welcomeView(c *ui.Context) {
 			if a.masterPassword == "" {
 				label(c, "建议 12 个字符以上，不强制限制")
 			}
-			if formInput(c, "确认主密码", "再次输入", &a.confirmation, true).Submitted() {
+			if a.formInput(c, "确认主密码", "再次输入", &a.confirmation, true).Submitted() {
 				submitted = true
 			}
 			a.masterGenerator(c, &a.masterPassword)
 		}
 		if !a.creating {
-			if ui.Button(c, "从备份恢复").Clicked() {
-				a.startRestore()
-			}
-			if ui.Button(c, "使用恢复码").FontSize(12).Clicked() {
-				a.recoveryMode = !a.recoveryMode
-				a.toolCode = ""
-				a.masterPassword = ""
-				a.confirmation = ""
-				a.formGenerator.clear()
-				a.status = ""
-			}
+			ui.Row(c).Gap(8).Wrap().Children(func() {
+				recLabel := "忘记主密码？使用恢复码"
+				if a.recoveryMode {
+					recLabel = "返回主密码解锁"
+				}
+				if ui.Button(c, recLabel).FontSize(12).Clicked() {
+					a.recoveryMode = !a.recoveryMode
+					a.toolCode = ""
+					a.masterPassword = ""
+					a.confirmation = ""
+					a.formShown = nil
+					a.formGenerator.clear()
+					a.status = ""
+				}
+				if !a.recoveryMode && ui.Button(c, "从备份恢复").FontSize(12).Clicked() {
+					a.startRestore()
+				}
+			})
 		}
 		if a.recoveryMode {
 			if ui.Button(c, "文件恢复选项").FontSize(12).Clicked() {
@@ -677,12 +693,17 @@ func (a *application) welcomeView(c *ui.Context) {
 			}
 		}
 	}, func() {
-		if ui.Button(c, "返回").Clicked() {
+		backLabel := "返回"
+		if !a.creating && !a.recoveryMode {
+			backLabel = "切换或新建库"
+		}
+		if ui.Button(c, backLabel).Label("返回").Clicked() {
 			a.creating = false
 			a.recoveryMode = false
 			a.path = ""
 			a.masterPassword = ""
 			a.confirmation = ""
+			a.formShown = nil
 			a.formGenerator.clear()
 			a.toolCode = ""
 			a.status = ""

@@ -18,47 +18,51 @@ func (a *application) workspaceView(c *ui.Context) {
 
 	ui.Column(c).Fill().AlignItems(ui.Stretch).Background(p.surface).Children(func() {
 		a.appbarView(c, narrow)
-		if a.settingsPage {
-			a.settingsView(c)
-		} else if a.toolsPage {
-			a.toolsView(c)
-		} else if a.audit.open {
-			a.auditView(c)
-		} else {
-			a.recoveredDeletionView(c)
-			if a.systemLockUnavailable {
-				ui.Box(c).Padding(8, 20, 0).Children(func() {
-					a.svBanner(c, statusWarn, "系统锁屏不会自动锁库，请手动锁定", "", nil)
+		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+			if !narrow {
+				a.sidebarView(c, compact)
+			}
+			if a.settingsPage {
+				a.settingsView(c)
+			} else if a.toolsPage {
+				a.toolsView(c)
+			} else if a.audit.open {
+				a.auditView(c)
+			} else {
+				ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+					a.recoveredDeletionView(c)
+					if a.systemLockUnavailable {
+						ui.Box(c).Padding(8, 20, 0).Children(func() {
+							a.svBanner(c, statusWarn, "系统锁屏不会自动锁库，请手动锁定", "", nil)
+						})
+					}
+					if a.hasFailure() && !a.editing {
+						ui.Box(c).Padding(8, 20, 0).Children(func() {
+							a.svBanner(c, statusError, a.status, "关闭", func() { a.status, a.statusLevel = "", statusNone })
+						})
+					}
+					// A scope never implicitly opens another entry.
+					if e := a.current(); !a.editing && a.selected != "" && (e == nil || !a.matches(e)) {
+						a.evictSavedViews()
+						a.selected, a.focusDetail = "", false
+						a.hideSecrets()
+					}
+					showDetail := a.focusDetail && a.selected != ""
+					ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+						if !narrow || !showDetail {
+							a.listView(c, narrow, compact)
+						}
+						if !narrow || showDetail {
+							a.detailView(c, narrow)
+						}
+					})
 				})
 			}
-			if a.hasFailure() && !a.editing {
-				ui.Box(c).Padding(8, 20, 0).Children(func() {
-					a.svBanner(c, statusError, a.status, "关闭", func() { a.status, a.statusLevel = "", statusNone })
-				})
-			}
-			// A scope never implicitly opens another entry.
-			if e := a.current(); !a.editing && a.selected != "" && (e == nil || !a.matches(e)) {
-				a.evictSavedViews()
-				a.selected, a.focusDetail = "", false
-				a.hideSecrets()
-			}
-			showDetail := a.focusDetail && a.selected != ""
-			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-				if !narrow {
-					a.sidebarView(c, compact)
-				}
-				if !narrow || !showDetail {
-					a.listView(c, narrow, compact)
-				}
-				if !narrow || showDetail {
-					a.detailView(c, narrow)
-				}
-			})
-		}
+		})
 	})
 
 	// Narrow sidebar drawer overlay.
-	if narrow && a.drawerOpen && !a.settingsPage && !a.toolsPage && !a.audit.open {
+	if narrow && a.drawerOpen {
 		ui.Overlay(c, func() {
 			ui.Row(c).Fill().Background(ui.RGBA(10, 18, 28, 0.45)).AlignItems(ui.Stretch).Children(func() {
 				a.sidebarView(c, true)
@@ -101,6 +105,26 @@ func (a *application) workspaceView(c *ui.Context) {
 				a.emptyTrash()
 			}
 		})
+	}
+	if a.confirmRestoreHistory {
+		if e := a.current(); e != nil && a.confirmRestoreHistoryIdx >= 0 && a.confirmRestoreHistoryIdx < len(e.History) {
+			idx := a.confirmRestoreHistoryIdx
+			snap := e.History[idx]
+			ts := time.UnixMilli(snap.SavedAt).Local().Format("2006-01-02 15:04:05")
+			a.renderModal(c, "回滚到历史版本？", func() {
+				ui.Text(c, fmt.Sprintf("将把「%s」恢复为 #%d（%s）的内容。当前版本会自动保留为一条新的历史记录。", e.Title, idx+1, ts)).FontSize(14).TextColor(p.muted)
+			}, func() {
+				if ui.Button(c, "取消").Clicked() {
+					a.confirmRestoreHistory = false
+				}
+				if ui.PrimaryButton(c, "确认回滚").Clicked() {
+					a.confirmRestoreHistory = false
+					a.restoreHistorySnapshot(e, idx)
+				}
+			})
+		} else {
+			a.confirmRestoreHistory = false
+		}
 	}
 }
 
@@ -351,8 +375,7 @@ func displayScope(f string) string {
 	return f
 }
 
-func (a *application) listView(c *ui.Context, narrow, compact bool) {
-	p := a.palette
+func (a *application) visibleEntries() ([]*entry, int) {
 	if a.sortOrder == "" {
 		a.sortOrder = "最近修改"
 	}
@@ -383,6 +406,37 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 			damaged++
 		}
 	}
+	return matches, damaged
+}
+
+func (a *application) selectRelativeEntry(delta int) {
+	matches, _ := a.visibleEntries()
+	if len(matches) == 0 {
+		return
+	}
+	idx := -1
+	for i, e := range matches {
+		if e.ID == a.selected {
+			idx = i
+			break
+		}
+	}
+	next := 0
+	if idx < 0 {
+		if delta < 0 {
+			next = len(matches) - 1
+		}
+	} else {
+		next = max(0, min(len(matches)-1, idx+delta))
+	}
+	if matches[next].ID != a.selected {
+		a.navigate("select:" + matches[next].ID)
+	}
+}
+
+func (a *application) listView(c *ui.Context, narrow, compact bool) {
+	p := a.palette
+	matches, damaged := a.visibleEntries()
 
 	w := float32(304)
 	if compact {
@@ -480,6 +534,41 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 				}
 				b.ContextMenu(func(m *ui.Menu) {
 					if e.TrashedAt == 0 {
+						account := e.searchAccount
+						if !e.summaryOnly && e.Login != nil {
+							account = e.Login.Username
+						} else if !e.summaryOnly && e.TOTP != nil {
+							account = e.TOTP.Account
+						}
+						if (e.Kind == "login" || e.Kind == "totp") && account != "" {
+							if m.Item("复制账号").Chosen() {
+								a.copy(c, account)
+							}
+						}
+						if e.Kind == "login" {
+							if m.Item("复制密码").Chosen() {
+								a.navigate("select:" + e.ID)
+								if cur := a.current(); cur != nil && cur.ID == e.ID {
+									if cur.Login != nil && cur.Login.Password != "" && cur.keepSecrets&secretField("密码") == 0 {
+										a.copy(c, cur.Login.Password)
+									} else {
+										a.fetchSecret(cur, "密码", true)
+									}
+								}
+							}
+						} else if e.Kind == "card" {
+							if m.Item("复制卡号").Chosen() {
+								a.navigate("select:" + e.ID)
+								if cur := a.current(); cur != nil && cur.ID == e.ID {
+									if cur.Card != nil && cur.Card.Number != "" && cur.keepSecrets&secretField("卡号") == 0 {
+										a.copy(c, cur.Card.Number)
+									} else {
+										a.fetchSecret(cur, "卡号", true)
+									}
+								}
+							}
+						}
+						m.Separator()
 						if m.Item("编辑").Chosen() {
 							a.navigate("select:" + e.ID)
 							if cur := a.current(); cur != nil && !cur.summaryOnly {

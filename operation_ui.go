@@ -555,7 +555,6 @@ func (a *application) saveSecuritySettings(next r.Settings) {
 	a.commitOperation([]w.EntryChange{{ID: a.state.Systems.Settings, Kind: f.SettingsRecord, Payload: b}}, "", "安全设置已保存", func() {
 		a.settings = next
 		a.settingsDirty = false
-		a.settingsPage = false
 		a.recomputeDirty()
 	})
 }
@@ -623,7 +622,9 @@ func (a *application) commitOperation(changes []w.EntryChange, target, success s
 			if done != nil {
 				done()
 			}
-			a.status = success
+			if success != "" {
+				a.notify(statusSuccess, success)
+			}
 		})
 	}()
 }
