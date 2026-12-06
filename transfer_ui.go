@@ -189,13 +189,13 @@ func (a *application) transferView(c *ui.Context) {
 			ui.Text(c, "超过 65,536 条，无法单次交换。请使用完整加密备份。").TextColor(c.Theme().Warning)
 		} else if !strings.HasSuffix(a.toolAction, "kdbx") {
 			ui.Text(c, "文件将以明文保存。").TextColor(c.Theme().Danger)
-			ui.Checkbox(c, &a.recoveryConsent, "确认导出明文")
+			svCheckbox(c, &a.recoveryConsent, "确认导出明文")
 		} else {
-			ui.Checkbox(c, &a.recoveryConsent, "确认导出范围")
+			svCheckbox(c, &a.recoveryConsent, "确认导出范围")
 		}
 	}
 	if strings.HasSuffix(a.toolAction, "kdbx") {
-		if ui.Button(c, "格式说明").FontSize(12).Clicked() {
+		if svCompactButton(c, "格式说明").Clicked() {
 			a.transferDetails = !a.transferDetails
 		}
 		if a.transferDetails {
@@ -210,7 +210,7 @@ func (a *application) transferView(c *ui.Context) {
 func (a *application) transferActions(c *ui.Context) {
 	importing := strings.HasPrefix(a.toolAction, "import-")
 	if importing && a.importChecked {
-		if ui.PrimaryButton(c, fmt.Sprintf("导入 %d 条资料", len(a.importEntries))).Disabled(len(a.importEntries) == 0).Clicked() {
+		if svPrimaryButton(c, fmt.Sprintf("导入 %d 条资料", len(a.importEntries))).Disabled(len(a.importEntries) == 0).Clicked() {
 			a.confirmImport()
 		}
 	} else {
@@ -218,7 +218,7 @@ func (a *application) transferActions(c *ui.Context) {
 		if importing {
 			text = "预览"
 		}
-		if ui.PrimaryButton(c, text).Disabled(!importing && a.state.Counts.Entries > wire.MaxTransferEntries).Clicked() {
+		if svPrimaryButton(c, text).Disabled(!importing && a.state.Counts.Entries > wire.MaxTransferEntries).Clicked() {
 			a.runTransfer()
 		}
 	}

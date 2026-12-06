@@ -137,8 +137,9 @@ func (a *application) applyVisualTheme(c *ui.Context) {
 	t.Focus = p.accent
 	t.Selection = p.selected
 	t.Warning = p.warning
+	t.Success = p.success
 	t.Danger = p.danger
-	t.Radius = 8
+	t.Radius = svRadiusControl
 	t.FontSize = 14
 	t.Spacing = 4
 	t.Inverse = p.ink
@@ -158,7 +159,7 @@ func nativeIcon(c *ui.Context, name string, size float32) {
 }
 
 func iconButton(c *ui.Context, name, label string) ui.Element {
-	b := ui.ButtonBase(c.Key(label)).Size(32, 32).Radius(7).Label(label).Tooltip(label)
+	b := ui.ButtonBase(c.Key(label)).Size(svCompactHeight, svCompactHeight).Radius(svRadiusControl).Label(label).Tooltip(label).Cursor(ui.CursorPointer)
 	if b.Hovered() {
 		b.Background(c.Theme().SurfaceHover)
 	}

@@ -181,7 +181,7 @@ func prepareEntry(e *entry) (r.Entry, []byte, error) {
 }
 func (a *application) area(c *ui.Context, e *entry, name string, value *string) {
 	label(c, name)
-	if ui.TextArea(c.Key(name), value).Label("编辑" + name).MinHeight(130).Padding(12).Changed() {
+	if svTextArea(c.Key(name), value).Label("编辑" + name).Changed() {
 		a.touch(e)
 	}
 }
@@ -192,7 +192,7 @@ func (a *application) editor(c *ui.Context, e *entry) {
 		a.field(c, e, "密码", &e.Login.Password, true)
 		a.svPasswordStrength(c, e.Login.Password, 12)
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c, "快速填入密码").Label("生成密码").Tooltip("按当前规则生成并填入随机密码").Clicked() {
+			if svCompactButton(c, "快速填入密码").Label("生成密码").Tooltip("按当前规则生成并填入随机密码").Clicked() {
 				opt, err := a.currentPasswordOptions()
 				if err != nil {
 					a.status = "随机生成失败：" + err.Error()
@@ -208,7 +208,7 @@ func (a *application) editor(c *ui.Context, e *entry) {
 				e.keepSecrets &^= wire.SecretPassword
 				a.touch(e)
 			}
-			if ui.Button(c, "密码生成器").Label("生成器设置").Clicked() {
+			if svCompactButton(c, "密码生成器").Label("生成器设置").Clicked() {
 				a.ensureGeneratorInit()
 				a.gen.lastKind, a.gen.lastValue, a.gen.status = "", "", ""
 				a.gen.open = true
@@ -230,7 +230,7 @@ func (a *application) editor(c *ui.Context, e *entry) {
 		ui.Collapsible(c, "高级参数（算法、位数、周期与网址）", &a.entryAdvanced, func() {
 			ui.Column(c).Gap(10).Padding(8, 0).AlignItems(ui.Stretch).Children(func() {
 				label(c, "算法")
-				if ui.Select(c, &e.TOTP.Algorithm, []string{"SHA1", "SHA256", "SHA512"}).Label("算法").Changed() {
+				if svSelect(c, &e.TOTP.Algorithm, []string{"SHA1", "SHA256", "SHA512"}).Label("算法").Changed() {
 					a.touch(e)
 				}
 				a.field(c, e, "位数", &e.digits, false)

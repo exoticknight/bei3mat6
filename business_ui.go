@@ -239,7 +239,7 @@ func (a *application) settingsView(c *ui.Context) {
 						ui.Text(c, "本机偏好，默认开启；关闭后切去其他应用时不会立即收起已展开的密码或二维码。").FontSize(12).TextColor(p.muted)
 					})
 					hideOnBlur := !a.local.KeepSecretsOnBlur
-					if ui.Checkbox(c, &hideOnBlur, "开启").Label("切换窗口时自动隐藏明文").Changed() {
+					if svCheckbox(c, &hideOnBlur, "开启").Label("切换窗口时自动隐藏明文").Changed() {
 						a.setHideSecretsOnBlur(a.local.KeepSecretsOnBlur)
 					}
 				})
@@ -275,7 +275,7 @@ func (a *application) settingsView(c *ui.Context) {
 			})
 		}
 	}, func() {
-		if ui.Button(c, "返回资料").Label("返回条目").Clicked() {
+		if svButton(c, "返回资料").Label("返回条目").Clicked() {
 			a.settingsPage = false
 		}
 	})
@@ -311,7 +311,7 @@ func (a *application) durationSetting(c *ui.Context, title string, raw *string, 
 	ui.Row(c).MinHeight(64).Gap(24).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, title).Grow(1)
 		ui.Column(c).Width(220).Gap(8).AlignItems(ui.Stretch).Children(func() {
-			if ui.Select(c, &selected, names).Label(title).Changed() {
+			if svSelect(c, &selected, names).Label(title).Changed() {
 				*custom = selected == "自定义"
 				for _, o := range options {
 					if o.name == selected {
@@ -322,9 +322,9 @@ func (a *application) durationSetting(c *ui.Context, title string, raw *string, 
 			}
 			if selected == "自定义" {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					inp := ui.TextInput(c, raw).Label(title + "秒数").Grow(1).MinWidth(0)
+					inp := svInput(c, raw).Label(title + "秒数").Grow(1).MinWidth(0)
 					ui.Text(c, "秒").FontSize(12).TextColor(muted)
-					if inp.Submitted() || ui.Button(c, "应用").FontSize(12).Clicked() {
+					if inp.Submitted() || svCompactButton(c, "应用").Clicked() {
 						a.applySecuritySettings()
 					}
 				})
@@ -335,7 +335,7 @@ func (a *application) durationSetting(c *ui.Context, title string, raw *string, 
 func (a *application) linksEditor(c *ui.Context, e *entry) {
 	ui.Row(c).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "关联资料").FontSize(13).TextColor(muted).Grow(1)
-		if ui.Button(c, "选择关联").Clicked() {
+		if svCompactButton(c, "选择关联").Clicked() {
 			a.editLinks = !a.editLinks
 		}
 	})
@@ -358,7 +358,7 @@ func (a *application) linksEditor(c *ui.Context, e *entry) {
 		}
 		return
 	}
-	ui.TextInput(c, &a.linkQuery).Placeholder("搜索资料").Label("搜索关联条目").Height(40)
+	svInput(c, &a.linkQuery).Placeholder("搜索资料").Label("搜索关联条目")
 	ui.Scroll(c).Height(180).Children(func() {
 		ui.Column(c).Gap(8).AlignItems(ui.Stretch).Children(func() {
 			count := 0

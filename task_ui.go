@@ -85,7 +85,7 @@ func (a *application) formInput(c *ui.Context, name, labelText string, value *st
 		label(c, labelText)
 		if secret {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				e = ui.TextInput(c.Key("input"), value).Label(name).Height(40).Padding(10, 12).Grow(1).MinWidth(0)
+				e = svInput(c.Key("input"), value).Label(name).Grow(1).MinWidth(0)
 				if !shown {
 					e.Password()
 				}
@@ -93,7 +93,7 @@ func (a *application) formInput(c *ui.Context, name, labelText string, value *st
 				if shown {
 					icon, tip = "eye-off", "隐藏"+labelText
 				}
-				if iconButton(c, icon, tip).Height(40).Width(40).Clicked() {
+				if iconButton(c, icon, tip).Size(svCtrlHeight, svCtrlHeight).Clicked() {
 					if a.formShown == nil {
 						a.formShown = map[string]bool{}
 					}
@@ -101,7 +101,7 @@ func (a *application) formInput(c *ui.Context, name, labelText string, value *st
 				}
 			})
 		} else {
-			e = ui.TextInput(c.Key("input"), value).Label(name).Height(40).Padding(10, 12)
+			e = svInput(c.Key("input"), value).Label(name)
 		}
 	})
 	return e
@@ -110,9 +110,9 @@ func fileInput(c *ui.Context, name, labelText string, value *string, pick func()
 	var button ui.Element
 	ui.Column(c.Key(name)).Gap(7).AlignItems(ui.Stretch).Children(func() {
 		label(c, labelText)
-		ui.Row(c).Gap(8).Children(func() {
-			ui.TextInput(c, value).Label(name).Placeholder("选择文件").Height(40).Padding(10, 12).Grow(1).MinWidth(0)
-			button = ui.Button(c, "选择").Label("选择" + labelText).Height(40)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			svInput(c, value).Label(name).Placeholder("选择文件").Grow(1).MinWidth(0)
+			button = svButton(c, "选择").Label("选择" + labelText)
 			if button.Clicked() {
 				pick()
 			}
@@ -162,7 +162,7 @@ func (a *application) chooseTool(action string) {
 	a.status = ""
 }
 func (a *application) actionRow(c *ui.Context, icon, title, description string, clicked func()) ui.Element {
-	b := ui.ButtonBase(c.Key(title)).Padding(16, 0).Gap(14).Label(title).Border(1, a.palette.line).BorderWidth(0, 0, 1, 0)
+	b := ui.ButtonBase(c.Key(title)).Padding(14, 4).Gap(14).Label(title).Border(1, a.palette.line).BorderWidth(0, 0, 1, 0).Cursor(ui.CursorPointer)
 	if b.Hovered() {
 		b.Background(a.palette.hover)
 	}
@@ -208,13 +208,13 @@ func (a *application) toolResult(c *ui.Context) {
 			ui.Text(c, filepath.Base(a.completedPath)).FontSize(18).Bold()
 			ui.Text(c, a.completedPath).TextColor(muted).Selectable()
 			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c, "复制路径").FontSize(12).Clicked() {
+				if svCompactButton(c, "复制路径").Clicked() {
 					if a.win != nil {
 						mygo.Clipboard.WriteText(a.completedPath)
 					}
 					a.notify(statusSuccess, "已复制文件路径")
 				}
-				if a.win != nil && ui.Button(c, "在文件夹中显示").FontSize(12).Clicked() {
+				if a.win != nil && svCompactButton(c, "在文件夹中显示").Clicked() {
 					target := a.completedPath
 					go mygo.Shell.ShowItemInFolder(target)
 				}
@@ -224,7 +224,7 @@ func (a *application) toolResult(c *ui.Context) {
 			ui.Text(c, "旧备份仍使用当时的密码或恢复码。").TextColor(a.palette.warning)
 		}
 	}, func() {
-		if ui.PrimaryButton(c, "完成").Clicked() {
+		if svPrimaryButton(c, "完成").Clicked() {
 			a.closeTools()
 		}
 	})

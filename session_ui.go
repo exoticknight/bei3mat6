@@ -350,10 +350,10 @@ func (a *application) pendingView(c *ui.Context) {
 		a.renderModal(c, "创建备份前有未保存更改", func() {
 			ui.Text(c, "当前有未保存的编辑。你可以先保存再备份，或仅备份已保存的资料（当前编辑与草稿会保留）。").FontSize(13).TextColor(a.palette.muted)
 		}, func() {
-			if ui.Button(c, "继续编辑").Label("返回编辑").Clicked() {
+			if svButton(c, "继续编辑").Label("返回编辑").Clicked() {
 				a.pending = ""
 			}
-			if ui.Button(c, "仅备份已保存资料").Clicked() {
+			if svButton(c, "仅备份已保存资料").Clicked() {
 				a.pending = ""
 				a.toolsPage = true
 				a.settingsPage = false
@@ -361,7 +361,7 @@ func (a *application) pendingView(c *ui.Context) {
 				a.toolSection = "backup"
 				a.chooseTool("backup")
 			}
-			if ui.PrimaryButton(c, "保存后备份").Clicked() {
+			if svPrimaryButton(c, "保存后备份").Clicked() {
 				a.pending = ""
 				a.saveThen("ui:backup")
 			}
@@ -385,10 +385,10 @@ func (a *application) pendingView(c *ui.Context) {
 			ui.Text(c, "离开前是否保存当前修改？").FontSize(13).TextColor(a.palette.muted)
 		}
 	}, func() {
-		if ui.Button(c, "继续编辑").Label("返回编辑").Clicked() {
+		if svButton(c, "继续编辑").Label("返回编辑").Clicked() {
 			a.pending = ""
 		}
-		if ui.Button(c, "放弃更改").Label("放弃更改并继续").TextColor(a.palette.danger).Clicked() {
+		if svButton(c, "放弃更改").Label("放弃更改并继续").TextColor(a.palette.danger).Clicked() {
 			if strings.HasPrefix(a.pending, "ui:") {
 				action := a.pending
 				a.cancelEditing()
@@ -399,7 +399,7 @@ func (a *application) pendingView(c *ui.Context) {
 				a.discardChanges(a.pending)
 			}
 		}
-		if ui.PrimaryButton(c, "保存并继续").Clicked() {
+		if svPrimaryButton(c, "保存并继续").Clicked() {
 			action := a.pending
 			a.pending = ""
 			a.saveThen(action)
@@ -600,7 +600,7 @@ func (a *application) welcomeView(c *ui.Context) {
 					path := p
 					name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 					ui.Row(c.Key("recent-" + path)).Gap(8).AlignItems(ui.Center).Children(func() {
-						b := ui.ButtonBase(c.Key("open-recent-"+path)).Padding(10, 8).Radius(6).Grow(1).MinWidth(0).Label("打开最近库 " + name)
+						b := ui.ButtonBase(c.Key("open-recent-"+path)).Padding(10, 8).Radius(svRadiusControl).Grow(1).MinWidth(0).Label("打开最近库 " + name).Cursor(ui.CursorPointer)
 						if b.Hovered() {
 							b.Background(a.palette.hover)
 						}
@@ -667,7 +667,7 @@ func (a *application) welcomeView(c *ui.Context) {
 				if a.recoveryMode {
 					recLabel = "返回主密码解锁"
 				}
-				if ui.Button(c, recLabel).FontSize(12).Clicked() {
+				if svCompactButton(c, recLabel).Clicked() {
 					a.recoveryMode = !a.recoveryMode
 					a.toolCode = ""
 					a.masterPassword = ""
@@ -676,17 +676,17 @@ func (a *application) welcomeView(c *ui.Context) {
 					a.formGenerator.clear()
 					a.status = ""
 				}
-				if !a.recoveryMode && ui.Button(c, "从备份恢复").FontSize(12).Clicked() {
+				if !a.recoveryMode && svCompactButton(c, "从备份恢复").Clicked() {
 					a.startRestore()
 				}
 			})
 		}
 		if a.recoveryMode {
-			if ui.Button(c, "文件恢复选项").FontSize(12).Clicked() {
+			if svCompactButton(c, "文件恢复选项").Clicked() {
 				a.recoveryAdvanced = !a.recoveryAdvanced
 			}
 			if a.recoveryAdvanced {
-				ui.Checkbox(c, &a.recoveryConsent, "验证后修复损坏文件")
+				svCheckbox(c, &a.recoveryConsent, "验证后修复损坏文件")
 				if a.recoveryConsent {
 					ui.Text(c, "最近保存可能丢失。").TextColor(c.Theme().Warning)
 				}
@@ -697,7 +697,7 @@ func (a *application) welcomeView(c *ui.Context) {
 		if !a.creating && !a.recoveryMode {
 			backLabel = "切换或新建库"
 		}
-		if ui.Button(c, backLabel).Label("返回").Clicked() {
+		if svButton(c, backLabel).Label("返回").Clicked() {
 			a.creating = false
 			a.recoveryMode = false
 			a.path = ""
@@ -715,7 +715,7 @@ func (a *application) welcomeView(c *ui.Context) {
 		if a.recoveryMode {
 			accessible = "验证恢复码并设置新密码"
 		}
-		if ui.PrimaryButton(c, primary).Label(accessible).Padding(10, 24).Clicked() || submitted {
+		if svPrimaryButton(c, primary).Label(accessible).Clicked() || submitted {
 			a.failureDetails = false
 			a.unlock()
 		}

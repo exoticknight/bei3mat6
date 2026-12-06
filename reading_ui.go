@@ -183,7 +183,7 @@ func (a *application) readEntry(c *ui.Context, e *entry) {
 					for _, other := range a.entries {
 						if other.ID == id {
 							target := other.ID
-							b := ui.ButtonBase(c.Key("link-"+target)).Padding(6, 12).Gap(6).Radius(999).Background(p.accentSoft).Border(1, p.infoBorder).TextColor(p.accent).Label("打开关联 " + other.Title)
+							b := ui.ButtonBase(c.Key("link-"+target)).Padding(6, 12).Gap(6).Radius(999).Background(p.accentSoft).Border(1, p.infoBorder).TextColor(p.accent).Label("打开关联 " + other.Title).Cursor(ui.CursorPointer)
 							b.Children(func() {
 								nativeIcon(c, kindIcon(other.Kind), 13)
 								ui.Text(c, other.Title+" →").FontSize(12).Bold()

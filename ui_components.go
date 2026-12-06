@@ -16,7 +16,7 @@ func svBadge(c *ui.Context, text string, fg, bg, border ui.Color) {
 
 // svFieldGroup renders a 1Password-style subtle rounded card grouping related credential fields.
 func svFieldGroup(c *ui.Context, p visualPalette, fn func()) {
-	ui.Column(c).Radius(10).Border(1, p.line).Background(p.alternate).Padding(0, 16).AlignItems(ui.Stretch).Children(fn)
+	ui.Column(c).Radius(svRadiusCard).Border(1, p.line).Background(p.alternate).Padding(0, 16).AlignItems(ui.Stretch).Children(fn)
 }
 
 // svSectionHeader renders a consistent section label with optional right-aligned actions.
@@ -62,11 +62,11 @@ func (a *application) svBanner(c *ui.Context, level statusLevel, message string,
 	case statusError:
 		fg, bg, border, icon = p.danger, p.dangerBG, p.dangerBorder, "alert-triangle"
 	}
-	ui.Row(c).Padding(10, 14).Gap(10).Radius(8).Background(bg).Border(1, border).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Padding(10, 14).Gap(10).Radius(svRadiusControl).Background(bg).Border(1, border).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).TextColor(fg).Children(func() { nativeIcon(c, icon, 16) })
 		ui.Text(c, message).FontSize(13).TextColor(fg).Grow(1)
 		if actionLabel != "" && onAction != nil {
-			if ui.Button(c, actionLabel).FontSize(12).Clicked() {
+			if svCompactButton(c, actionLabel).Clicked() {
 				onAction()
 			}
 		}
@@ -88,7 +88,7 @@ func (a *application) svMetricCard(c *ui.Context, key, title string, count int, 
 		cardBG = bg
 		cardBorder = border
 	}
-	b := ui.ButtonBase(c.Key("metric-"+key)).Padding(12, 14).Radius(10).Background(cardBG).Border(1, cardBorder).Grow(1).MinWidth(110).Label(fmt.Sprintf("%s %d", title, count))
+	b := ui.ButtonBase(c.Key("metric-"+key)).Padding(12, 14).Radius(svRadiusCard).Background(cardBG).Border(1, cardBorder).Grow(1).MinWidth(110).Label(fmt.Sprintf("%s %d", title, count)).Cursor(ui.CursorPointer)
 	if b.Hovered() && !active {
 		b.Background(p.hover)
 	}

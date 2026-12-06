@@ -192,12 +192,12 @@ func (a *application) auditView(c *ui.Context) {
 				ui.Box(c).TextColor(p.accent).Children(func() { nativeIcon(c, "shield", 20) })
 				ui.Text(c, "安全中心").FontSize(22).Bold().Grow(1)
 				if a.audit.running {
-					if ui.Button(c, "取消检查").Clicked() {
+					if svCompactButton(c, "取消检查").Clicked() {
 						a.cancelAudit()
 						a.notify(statusInfo, "已取消安全检查")
 					}
 				} else {
-					if ui.PrimaryButton(c, "重新扫描").Label("开始检查").Clicked() {
+					if svCompactPrimaryButton(c, "重新扫描").Label("开始检查").Clicked() {
 						a.startAudit()
 					}
 				}

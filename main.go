@@ -330,7 +330,7 @@ func (a *application) field(c *ui.Context, e *entry, name string, value *string,
 				temporary = a.secretValues[name]
 				bound = &temporary
 			}
-			input := ui.TextInput(c.Key(name), bound).Label("编辑"+name).Grow(1).MinWidth(0).Padding(10, 12)
+			input := svInput(c.Key(name), bound).Label("编辑" + name).Grow(1).MinWidth(0)
 			if password {
 				input.OnCopy(func(sel string) bool {
 					// The keyboard event can outlive the context that built
@@ -344,7 +344,7 @@ func (a *application) field(c *ui.Context, e *entry, name string, value *string,
 			}
 			if password && e.keepSecrets&secretField(name) != 0 {
 				input.Placeholder("保留原值")
-				if iconButton(c, "close", "清空"+name).Clicked() {
+				if iconButton(c, "close", "清空"+name).Size(svCtrlHeight, svCtrlHeight).Clicked() {
 					e.keepSecrets &^= secretField(name)
 					*value = ""
 					a.touch(e)
@@ -366,7 +366,7 @@ func (a *application) field(c *ui.Context, e *entry, name string, value *string,
 				if a.revealed(name) {
 					glyph = "eye-off"
 				}
-				if iconButton(c, glyph, text+name).Clicked() {
+				if iconButton(c, glyph, text+name).Size(svCtrlHeight, svCtrlHeight).Clicked() {
 					if e.keepSecrets&secretField(name) != 0 && a.worker != nil {
 						if a.revealed(name) {
 							a.shown[name] = false

@@ -53,16 +53,16 @@ func (a *application) extensionsEditor(c *ui.Context, e *entry) {
 			ui.Column(c.Key(f.ID)).Gap(7).Padding(10).Border(1, a.palette.line).Radius(6).AlignItems(ui.Stretch).Children(func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					label(c, fieldKinds[slices.Index(fieldCodes, f.Kind)])
-					if ui.TextInput(c, &f.Name).Placeholder("字段名称").Label("字段 " + slot + " 名称").Grow(1).MinWidth(0).Changed() {
+					if svInput(c, &f.Name).Placeholder("字段名称").Label("字段 " + slot + " 名称").Grow(1).MinWidth(0).Changed() {
 						a.touch(e)
 					}
-					if ui.Button(c, "↑").Label("上移字段 " + slot).Disabled(i == 0).Clicked() {
+					if svCompactButton(c, "↑").Label("上移字段 " + slot).Disabled(i == 0).Clicked() {
 						index, action = i, -1
 					}
-					if ui.Button(c, "↓").Label("下移字段 " + slot).Disabled(i == len(e.CustomFields)-1).Clicked() {
+					if svCompactButton(c, "↓").Label("下移字段 " + slot).Disabled(i == len(e.CustomFields)-1).Clicked() {
 						index, action = i, 1
 					}
-					if ui.Button(c, "移除").Label("删除字段 " + slot).Clicked() {
+					if svCompactButton(c, "移除").Label("删除字段 " + slot).Clicked() {
 						index, action = i, 2
 					}
 				})
@@ -79,7 +79,7 @@ func (a *application) extensionsEditor(c *ui.Context, e *entry) {
 						a.touch(e)
 					}
 				default:
-					if ui.TextInput(c, &f.Value).Label("字段 " + slot + " 的值").Changed() {
+					if svInput(c, &f.Value).Label("字段 " + slot + " 的值").Changed() {
 						a.touch(e)
 					}
 				}
@@ -98,9 +98,9 @@ func (a *application) extensionsEditor(c *ui.Context, e *entry) {
 		if e.customKind == "" {
 			e.customKind = fieldKinds[0]
 		}
-		ui.Row(c).Gap(8).Children(func() {
-			ui.Select(c, &e.customKind, fieldKinds).Label("新字段类型").Width(124)
-			if ui.Button(c, "添加字段").Disabled(len(e.CustomFields) >= 64).Clicked() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			svSelect(c, &e.customKind, fieldKinds).Label("新字段类型").Width(124)
+			if svButton(c, "添加字段").Disabled(len(e.CustomFields) >= 64).Clicked() {
 				id, err := randomID()
 				if err != nil {
 					a.status = "无法生成字段标识"
@@ -130,9 +130,9 @@ func (a *application) extensionsEditor(c *ui.Context, e *entry) {
 				break
 			}
 		}
-		ui.Row(c).Gap(8).Children(func() {
-			tagInput := ui.TextInput(c, &e.tagDraft).Label("新标签").Placeholder("输入标签后按回车添加").MinWidth(0).Grow(1)
-			addClicked := ui.Button(c, "添加标签").Disabled(len(e.Tags) >= 64).Clicked()
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			tagInput := svInput(c, &e.tagDraft).Label("新标签").Placeholder("输入标签后按回车添加").MinWidth(0).Grow(1)
+			addClicked := svButton(c, "添加标签").Disabled(len(e.Tags) >= 64).Clicked()
 			if (tagInput.Submitted() || addClicked) && len(e.Tags) < 64 {
 				if strings.TrimSpace(e.tagDraft) == "" {
 					if addClicked {
@@ -154,7 +154,7 @@ func (a *application) readExtensions(c *ui.Context, e *entry) {
 			ui.Row(c).Gap(6).Wrap().Children(func() {
 				for _, tag := range e.Tags {
 					tName := tag
-					b := ui.ButtonBase(c.Key("pill-"+tName)).Padding(4, 10).Gap(5).Radius(999).Background(p.accentSoft).Border(1, p.infoBorder).TextColor(p.accent).Label("按标签筛选 " + tName)
+					b := ui.ButtonBase(c.Key("pill-"+tName)).Padding(4, 10).Gap(5).Radius(999).Background(p.accentSoft).Border(1, p.infoBorder).TextColor(p.accent).Label("按标签筛选 " + tName).Cursor(ui.CursorPointer)
 					b.Children(func() {
 						ui.Text(c, "#"+tName).FontSize(12).Bold()
 					})

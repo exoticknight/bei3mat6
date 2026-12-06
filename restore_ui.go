@@ -42,10 +42,10 @@ func (a *application) restoreWelcome(c *ui.Context) {
 			ui.Text(c, a.completedPath).Selectable()
 			ui.Text(c, "原备份保留，新库使用刚设置的主密码。").TextColor(muted)
 		}, func() {
-			if ui.Button(c, "返回").Clicked() {
+			if svButton(c, "返回").Clicked() {
 				a.cancelRestore()
 			}
-			if ui.PrimaryButton(c, "打开新库").Clicked() {
+			if svPrimaryButton(c, "打开新库").Clicked() {
 				path := a.completedPath
 				a.cancelRestore()
 				a.path, a.creating, a.recoveryMode = path, false, false
@@ -54,10 +54,10 @@ func (a *application) restoreWelcome(c *ui.Context) {
 		return
 	}
 	a.taskScreen(c, a.toolsTitle(), func() { a.restoreForm(c) }, func() {
-		if ui.Button(c, "取消恢复").Clicked() {
+		if svButton(c, "取消恢复").Clicked() {
 			a.cancelRestore()
 		}
-		if a.toolStep > 0 && ui.Button(c, "上一步").Clicked() {
+		if a.toolStep > 0 && svButton(c, "上一步").Clicked() {
 			a.toolStep--
 			a.formGenerator.clear()
 			if a.toolStep == 0 {
@@ -97,15 +97,15 @@ func (a *application) restoreForm(c *ui.Context) {
 func (a *application) restoreActions(c *ui.Context) {
 	switch a.toolStep {
 	case 0:
-		if ui.PrimaryButton(c, "预览备份").Clicked() {
+		if svPrimaryButton(c, "预览备份").Clicked() {
 			a.previewRestore()
 		}
 	case 1:
-		if ui.PrimaryButton(c, "设置新库").Clicked() {
+		if svPrimaryButton(c, "设置新库").Clicked() {
 			a.toolStep = 2
 		}
 	case 2:
-		if ui.PrimaryButton(c, "恢复新库").Clicked() {
+		if svPrimaryButton(c, "恢复新库").Clicked() {
 			a.restoreNew()
 		}
 	}

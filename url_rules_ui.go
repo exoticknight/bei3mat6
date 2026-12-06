@@ -65,16 +65,16 @@ func (a *application) urlRulesEditor(c *ui.Context, e *entry) {
 						options = append([]string{currentLabel}, urlRuleLabels...)
 					}
 					selected := currentLabel
-					if ui.Select(c.Key("url-mode-"+rowKey), &selected, options).Label("规则 " + slot + " 匹配模式").Width(148).Changed() {
+					if svSelect(c.Key("url-mode-"+rowKey), &selected, options).Label("规则 " + slot + " 匹配模式").Width(148).Changed() {
 						if idx := slices.Index(urlRuleLabels, selected); idx >= 0 {
 							u.Match = urlRuleCodes[idx]
 							a.touch(e)
 						}
 					}
-					if ui.TextInput(c.Key("url-val-"+rowKey), &u.Value).Placeholder("https://example.com").Label("匹配网址 " + slot).Grow(1).MinWidth(0).Changed() {
+					if svInput(c.Key("url-val-"+rowKey), &u.Value).Placeholder("https://example.com").Label("匹配网址 " + slot).Grow(1).MinWidth(0).Changed() {
 						a.touch(e)
 					}
-					if ui.Button(c, "移除").Label("删除匹配网址 " + slot).Clicked() {
+					if svCompactButton(c, "移除").Label("删除匹配网址 " + slot).Clicked() {
 						removeIdx = i
 					}
 				})
@@ -91,9 +91,9 @@ func (a *application) urlRulesEditor(c *ui.Context, e *entry) {
 		if e.urlRuleMode == "" {
 			e.urlRuleMode = urlRuleLabels[0]
 		}
-		ui.Row(c).Gap(8).Children(func() {
-			ui.Select(c, &e.urlRuleMode, urlRuleLabels).Label("新网址匹配模式").Width(136)
-			if ui.Button(c, "添加匹配网址").Disabled(len(e.URLs) >= 32).Clicked() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			svSelect(c, &e.urlRuleMode, urlRuleLabels).Label("新网址匹配模式").Width(136)
+			if svButton(c, "添加匹配网址").Disabled(len(e.URLs) >= 32).Clicked() {
 				idx := max(0, slices.Index(urlRuleLabels, e.urlRuleMode))
 				initial := ""
 				if len(e.URLs) == 0 && e.Login != nil && strings.TrimSpace(e.Login.URL) != "" {
@@ -144,7 +144,7 @@ func (a *application) urlMatchPreviewBox(c *ui.Context, e *entry) {
 	}
 	ui.Column(c).Gap(6).Padding(10).Background(a.palette.alternate).Radius(6).AlignItems(ui.Stretch).Children(func() {
 		ui.Text(c, "匹配预览（仅判断候选规则，不读取密码）").FontSize(12).TextColor(muted)
-		ui.TextInput(c.Key("url-preview-"+e.ID), &e.urlPreview).Placeholder("输入测试网址，例如 https://sub.example.com/login").Label("测试匹配网址").Padding(8, 10)
+		svInput(c.Key("url-preview-"+e.ID), &e.urlPreview).Placeholder("输入测试网址，例如 https://sub.example.com/login").Label("测试匹配网址")
 		if strings.TrimSpace(e.urlPreview) == "" {
 			return
 		}

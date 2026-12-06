@@ -79,10 +79,10 @@ func (a *application) workspaceView(c *ui.Context) {
 			a.renderModal(c, "彻底删除资料？", func() {
 				ui.Text(c, fmt.Sprintf("「%s」将被立即彻底删除，无法恢复，且相关条目关联会一并解除。", e.Title)).FontSize(14).TextColor(p.muted)
 			}, func() {
-				if ui.Button(c, "取消").Clicked() {
+				if svButton(c, "取消").Clicked() {
 					a.confirmDelete = false
 				}
-				if ui.PrimaryButton(c, "确认彻底删除").Background(p.danger).TextColor(p.action).Clicked() {
+				if a.svDangerButton(c, "确认彻底删除").Clicked() {
 					a.deleteEntry(e)
 				}
 			})
@@ -98,10 +98,10 @@ func (a *application) workspaceView(c *ui.Context) {
 		a.renderModal(c, "清空回收站？", func() {
 			ui.Text(c, fmt.Sprintf("将彻底删除回收站中的 %d 条资料并解除相关关联，此操作无法撤销。", trashedTotal)).FontSize(14).TextColor(p.muted)
 		}, func() {
-			if ui.Button(c, "取消").Clicked() {
+			if svButton(c, "取消").Clicked() {
 				a.confirmEmptyTrash = false
 			}
-			if ui.PrimaryButton(c, fmt.Sprintf("确认清空 (%d)", trashedTotal)).Background(p.danger).TextColor(p.action).Clicked() {
+			if a.svDangerButton(c, fmt.Sprintf("确认清空 (%d)", trashedTotal)).Clicked() {
 				a.emptyTrash()
 			}
 		})
@@ -114,10 +114,10 @@ func (a *application) workspaceView(c *ui.Context) {
 			a.renderModal(c, "回滚到历史版本？", func() {
 				ui.Text(c, fmt.Sprintf("将把「%s」恢复为 #%d（%s）的内容。当前版本会自动保留为一条新的历史记录。", e.Title, idx+1, ts)).FontSize(14).TextColor(p.muted)
 			}, func() {
-				if ui.Button(c, "取消").Clicked() {
+				if svButton(c, "取消").Clicked() {
 					a.confirmRestoreHistory = false
 				}
-				if ui.PrimaryButton(c, "确认回滚").Clicked() {
+				if svPrimaryButton(c, "确认回滚").Clicked() {
 					a.confirmRestoreHistory = false
 					a.restoreHistorySnapshot(e, idx)
 				}
@@ -149,7 +149,7 @@ func (a *application) appbarView(c *ui.Context, narrow bool) {
 				vaultName = base
 			}
 		}
-		ui.PopoverMenuButton(c.Key("vault-menu"), vaultName, func(m *ui.Menu) {
+		svMenuButton(c.Key("vault-menu"), vaultName, func(m *ui.Menu) {
 			m.Item(vaultName).Subtitle(fmt.Sprintf("Vault v1 · %d 条资料", len(a.entries))).Disabled(true)
 			if a.synthetic && len(a.known) == 0 && a.dirty {
 				m.Separator()
@@ -197,7 +197,7 @@ func (a *application) appbarView(c *ui.Context, narrow bool) {
 			a.openGeneratorWindow()
 		}
 		a.appearanceButton(c)
-		lockBtn := ui.Button(c, "锁定").Label("锁定密码库").Tooltip("锁定资料库 (Cmd/Ctrl+L)")
+		lockBtn := svCompactButton(c, "锁定").Label("锁定密码库").Tooltip("锁定资料库 (Cmd/Ctrl+L)")
 		if lockBtn.Clicked() {
 			a.request("lock")
 		}
@@ -268,7 +268,7 @@ func (a *application) sidebarView(c *ui.Context, compact bool) {
 					} else {
 						headerText = "▸ " + headerText
 					}
-					tb := ui.ButtonBase(c.Key("tags-hdr")).Height(28).Padding(4, 10).Gap(6).Radius(6).Label("标签筛选")
+					tb := ui.ButtonBase(c.Key("tags-hdr")).Height(28).Padding(4, 10).Gap(6).Radius(svRadiusControl).Label("标签筛选").Cursor(ui.CursorPointer)
 					if tb.Hovered() {
 						tb.Background(p.hover)
 					}
@@ -317,7 +317,7 @@ func (a *application) sidebarView(c *ui.Context, compact bool) {
 
 func (a *application) navRow(c *ui.Context, key, icon, title string, count int, active bool, onClick func()) {
 	p := a.palette
-	b := ui.ButtonBase(c.Key(key)).Height(32).Padding(5, 10).Gap(10).Radius(6).Label(title).AccessSelected(active)
+	b := ui.ButtonBase(c.Key(key)).Height(svCompactHeight).Padding(5, 10).Gap(10).Radius(svRadiusControl).Label(title).AccessSelected(active).Cursor(ui.CursorPointer)
 	if active {
 		b.Background(p.selected).TextColor(p.accent)
 	} else if b.Hovered() {
@@ -458,12 +458,12 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 						}
 					}
 					if trashedTotal > 0 {
-						if ui.Button(c, "清空回收站").TextColor(p.danger).FontSize(12).Clicked() {
+						if svCompactButton(c, "清空回收站").TextColor(p.danger).Clicked() {
 							a.confirmEmptyTrash = true
 						}
 					}
 				} else {
-					ui.PopoverMenuButton(c.Key("new-entry-menu"), "+ 新建", func(m *ui.Menu) {
+					svMenuButton(c.Key("new-entry-menu"), "+ 新建", func(m *ui.Menu) {
 						for _, kind := range entryKinds {
 							k := kind
 							if m.Item("新建"+kindName(k)).Chosen() {
@@ -479,7 +479,7 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 			})
 
 			query := a.query
-			sf := ui.SearchField(c.Key("entry-search"), &query).Placeholder("搜索标题、标签或账号").Label("搜索条目")
+			sf := svSearchField(c.Key("entry-search"), &query).Placeholder("搜索标题、网址、标签或账号").Label("搜索条目")
 			if a.focusSearch {
 				sf.Focus()
 				a.focusSearch = false
@@ -500,7 +500,7 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 					labelText = "搜索不完整 · 请重开资料库"
 				}
 				ui.Text(c, labelText).FontSize(11).TextColor(p.tertiary).Grow(1).SingleLine()
-				ui.Select(c, &a.sortOrder, []string{"最近修改", "按标题"}).Label("列表排序").FontSize(11).Width(94)
+				svCompactSelect(c, &a.sortOrder, []string{"最近修改", "按标题"}).Label("列表排序").Width(96)
 			})
 		})
 
@@ -514,7 +514,7 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 			ui.List(c.Key("entry-list"), nil, len(matches)).Grow(1).MinHeight(0).Padding(6, 8).ItemKey(func(i int) any { return matches[i].ID }).Rows(func(row ui.ListRow) {
 				c, e := row.Context, matches[row.Index]
 				selected := a.selected == e.ID
-				b := ui.ButtonBase(c.Key(e.ID)).Padding(8, 10).Gap(10).Radius(8).Height(58).Label("打开 " + e.Title).AccessSelected(selected)
+				b := ui.ButtonBase(c.Key(e.ID)).Padding(8, 10).Gap(10).Radius(svRadiusControl).Height(58).Label("打开 " + e.Title).AccessSelected(selected).Cursor(ui.CursorPointer)
 				if selected {
 					b.Background(p.selected)
 				} else if b.Hovered() {
@@ -693,10 +693,10 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 			}
 			ui.Box(c).Grow(1)
 			if a.editing {
-				if ui.Button(c, "取消").Clicked() {
+				if svCompactButton(c, "取消").Clicked() {
 					a.cancelEditing()
 				}
-				if ui.PrimaryButton(c, "保存").Label("保存当前资料").Clicked() {
+				if svCompactPrimaryButton(c, "保存").Label("保存当前资料").Clicked() {
 					a.save()
 				}
 			} else {
@@ -712,11 +712,11 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 					if favBtn.Clicked() {
 						a.toggleFavorite(e)
 					}
-					if ui.Button(c, "编辑").Label("编辑").Clicked() {
+					if svCompactButton(c, "编辑").Label("编辑").Clicked() {
 						a.beginEditing(e)
 					}
 				}
-				ui.PopoverMenuButton(c.Key("entry-more-"+e.ID), "···", func(m *ui.Menu) {
+				svMenuButton(c.Key("entry-more-"+e.ID), "···", func(m *ui.Menu) {
 					if e.TrashedAt == 0 {
 						archLabel := "归档"
 						if e.Archived {
@@ -785,7 +785,7 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 					ui.Column(c.Key(e.ID)).Gap(16).AlignItems(ui.Stretch).Children(func() {
 						if a.editing {
 							label(c, "标题")
-							if ui.TextInput(c, &e.Title).Label("编辑标题").Padding(10, 12).Changed() {
+							if svInput(c, &e.Title).Label("编辑标题").Changed() {
 								a.touch(e)
 							}
 							a.editor(c, e)
@@ -832,7 +832,7 @@ func (a *application) emptyListStateView(c *ui.Context) {
 		ui.Box(c).TextColor(p.tertiary).Children(func() { nativeIcon(c, icon, 24) })
 		ui.Text(c, msg).FontSize(13).TextColor(p.muted)
 		if actionLabel != "" && onAction != nil {
-			if ui.Button(c, actionLabel).FontSize(12).Clicked() {
+			if svCompactButton(c, actionLabel).Clicked() {
 				onAction()
 			}
 		}

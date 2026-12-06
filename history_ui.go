@@ -88,7 +88,7 @@ func (a *application) readHistory(c *ui.Context, e *entry) {
 			if a.historyOpen {
 				toggleText = "收起历史"
 			}
-			if ui.Button(c, toggleText).FontSize(12).Clicked() {
+			if svCompactButton(c, toggleText).Clicked() {
 				a.historyOpen = !a.historyOpen
 				if !a.historyOpen {
 					a.historySecretKey = ""
@@ -108,7 +108,7 @@ func (a *application) readHistory(c *ui.Context, e *entry) {
 				ts := time.UnixMilli(snap.SavedAt).Local().Format("2006-01-02 15:04:05")
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, fmt.Sprintf("#%d · %s · %s", idx+1, ts, snap.Title)).FontSize(13).Bold().Grow(1)
-					if e.TrashedAt == 0 && !e.changed && ui.Button(c.Key(fmt.Sprintf("restore-hist-%d", idx)), "回滚到此版本").FontSize(12).Clicked() {
+					if e.TrashedAt == 0 && !e.changed && svCompactButton(c.Key(fmt.Sprintf("restore-hist-%d", idx)), "回滚到此版本").Clicked() {
 						a.confirmRestoreHistory = true
 						a.confirmRestoreHistoryIdx = idx
 					}
@@ -135,7 +135,7 @@ func (a *application) readHistory(c *ui.Context, e *entry) {
 							if shown {
 								btnLabel = "隐藏" + spec.label
 							}
-							if ui.Button(c.Key(fmt.Sprintf("reveal-hist-%d-%d", idx, spec.field)), btnLabel).FontSize(11).Clicked() {
+							if svCompactButton(c.Key(fmt.Sprintf("reveal-hist-%d-%d", idx, spec.field)), btnLabel).Clicked() {
 								if shown {
 									a.historySecretKey = ""
 									a.historySecretVal = ""
@@ -144,7 +144,7 @@ func (a *application) readHistory(c *ui.Context, e *entry) {
 									a.fetchHistorySecret(e, idx, spec.field, false)
 								}
 							}
-							if ui.Button(c.Key(fmt.Sprintf("copy-hist-%d-%d", idx, spec.field)), "复制"+spec.label).FontSize(11).Clicked() {
+							if svCompactButton(c.Key(fmt.Sprintf("copy-hist-%d-%d", idx, spec.field)), "复制"+spec.label).Clicked() {
 								a.fetchHistorySecret(e, idx, spec.field, true)
 							}
 						})
