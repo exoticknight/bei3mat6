@@ -32,8 +32,10 @@ type attachmentState struct {
 	previewPlays   uint32
 	previewFrame   int
 	previewStarted time.Time
+	previewPaused  bool
 	sizes          map[string]uint64
 	exportConfirm  string
+	removeConfirm  string
 }
 
 func shortID(id string) string {
@@ -49,6 +51,7 @@ func (a *application) clearAttachmentPreview() {
 	a.attach.previewPlays = 0
 	a.attach.previewFrame = 0
 	a.attach.previewStarted = time.Time{}
+	a.attach.previewPaused = false
 	clear(a.attach.previewData)
 	a.attach.previewData = nil
 	a.attach.previewBitmap = nil
@@ -58,6 +61,7 @@ func (a *application) clearAttachmentPreview() {
 	a.attach.previewError = ""
 	a.attach.previewLoading = false
 	a.attach.exportConfirm = ""
+	a.attach.removeConfirm = ""
 }
 
 func (a *application) clearAttachmentState() {
@@ -244,7 +248,7 @@ func (a *application) attachSource(e *entry, name string, open func() (io.ReadCl
 				return
 			}
 			a.mergeCommitted(deltas, view, targetID, false)
-			a.status = fmt.Sprintf("已添加附件（%s）", formatBytes(size))
+			a.notify(statusSuccess, fmt.Sprintf("已添加附件（%s）", formatBytes(size)))
 		})
 	}()
 }
@@ -301,7 +305,7 @@ func (a *application) setPreviewFrame(frame int) {
 }
 
 func (a *application) tickPreview(c *ui.Context) {
-	if len(a.attach.previewDelays) < 2 {
+	if len(a.attach.previewDelays) < 2 || a.attach.previewPaused {
 		return
 	}
 	now := c.Now()
@@ -334,14 +338,28 @@ func (a *application) tickPreview(c *ui.Context) {
 	}
 }
 
-func (a *application) pickAttachmentExportPath(blobHex string) {
+func safeExportFilename(raw string) string {
+	clean := strings.TrimSpace(displayAttachmentName(raw))
+	clean = strings.ReplaceAll(clean, "\\", "/")
+	clean = filepath.Base(clean)
+	if clean == "" || clean == "." || clean == ".." || strings.ContainsRune(clean, 0) {
+		return ""
+	}
+	return clean
+}
+
+func (a *application) pickAttachmentExportPath(blobHex, defaultName string) {
 	if a.busy || a.dialogOpen || !a.ready {
 		return
 	}
 	g := a.generation
 	a.dialogOpen = true
 	a.status = "请选择导出附件的目标路径…"
-	options := mygo.SaveDialogOptions{Parent: a.win, Title: "导出附件（明文保存）"}
+	options := mygo.SaveDialogOptions{
+		Parent:      a.win,
+		Title:       "导出附件（明文保存）",
+		DefaultPath: safeExportFilename(defaultName),
+	}
 	go func() {
 		dst, err := mygo.Dialog.Save(options)
 		a.post(func() {
@@ -388,7 +406,7 @@ func (a *application) exportAttachmentTo(blobHex, dstPath string) {
 				a.status = "导出附件失败：" + err.Error()
 				return
 			}
-			a.status = "附件已导出到选定路径（未自动打开；请妥善保管明文文件）"
+			a.notify(statusSuccess, "附件已安全导出（未自动打开；请妥善保管明文文件）")
 		})
 	}()
 }
@@ -460,24 +478,14 @@ func (a *application) removeAttachment(e *entry, blobHex string) {
 	if a.confirmDiscardDependents(e.ID, func() { a.removeAttachment(e, blobHex) }) {
 		return
 	}
-	v := duplicateEntry(e)
-	v.Attachments = slices.DeleteFunc(v.Attachments, func(x string) bool { return x == blobHex })
-	v.AttachmentNames = maps.Clone(v.AttachmentNames)
-	delete(v.AttachmentNames, blobHex)
-	v.Updated = max(v.Created, time.Now().UnixMilli())
-	v.changed = true
-	_, payload, err := prepareEntry(v)
-	if err != nil {
-		a.status = err.Error()
-		return
-	}
-	eid, err := entryID(e.ID)
-	if err != nil {
-		clear(payload)
-		a.status = err.Error()
-		return
-	}
-	a.commitOperation([]w.EntryChange{{ID: eid, Payload: payload, KeepSecrets: v.keepSecrets, Merge: v.needsEntryMerge()}}, e.ID, "已移除附件引用", func() {
+	a.mutateEntry(e, func(v *entry) {
+		v.Attachments = slices.DeleteFunc(v.Attachments, func(x string) bool { return x == blobHex })
+		v.AttachmentNames = maps.Clone(v.AttachmentNames)
+		delete(v.AttachmentNames, blobHex)
+	}, nil, "已移除附件引用", func() {
+		if a.attach.removeConfirm == blobHex {
+			a.attach.removeConfirm = ""
+		}
 		if a.attach.previewID == blobHex {
 			a.clearAttachmentPreview()
 		}
@@ -485,78 +493,153 @@ func (a *application) removeAttachment(e *entry, blobHex string) {
 }
 
 func (a *application) readAttachments(c *ui.Context, e *entry) {
-	ui.Column(c.Key("entry-attachments")).Gap(8).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			label(c, fmt.Sprintf("附件（%d）", len(e.Attachments)))
-			if e.TrashedAt == 0 && !a.editing && !e.changed && ui.Button(c, "添加附件").FontSize(12).Clicked() {
-				a.pickAttachmentFile(e)
-			}
-			if e.TrashedAt == 0 && !a.editing && !e.changed && ui.Button(c, "截图做附件").FontSize(12).Clicked() {
-				a.startScreenCapture(e)
+	p := a.palette
+	title := "附件"
+	if len(e.Attachments) > 0 {
+		title = fmt.Sprintf("附件 (%d)", len(e.Attachments))
+	}
+	ui.Column(c.Key("entry-attachments")).Gap(10).AlignItems(ui.Stretch).Children(func() {
+		svSectionHeader(c, "paperclip", title, func() {
+			if e.TrashedAt == 0 && !a.editing && !e.changed {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					if svCompactButton(c, "添加附件").Clicked() {
+						a.pickAttachmentFile(e)
+					}
+					if svCompactButton(c, "截图做附件").Clicked() {
+						a.startScreenCapture(e)
+					}
+				})
 			}
 		})
 		if len(e.Attachments) == 0 {
 			return
 		}
 		for _, hexID := range e.Attachments {
-			id := hexID
-			sizeText := ""
+			a.attachmentRowView(c, e, hexID, p)
+		}
+	})
+}
+
+func (a *application) attachmentRowView(c *ui.Context, e *entry, id string, p visualPalette) {
+	name := displayAttachmentName(e.AttachmentNames[id])
+	if name == "" {
+		name = "附件 " + shortID(id)
+	}
+	showingPreview := a.attach.previewID == id && (a.attach.previewBitmap != nil || a.attach.previewLoading || a.attach.previewError != "")
+	ui.Column(c.Key("att-"+id)).Padding(12, 14).Gap(8).Radius(svRadiusCard).Border(1, p.line).Background(p.alternate).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).TextColor(p.muted).Children(func() { nativeIcon(c, "paperclip", 14) })
+			ui.Text(c, name).FontSize(13).Bold().Grow(1).MinWidth(0).SingleLine()
 			if sz, ok := a.attach.sizes[id]; ok {
-				sizeText = " · " + formatBytes(sz)
+				svBadge(c, formatBytes(sz), p.muted, p.surface, p.line)
 			}
-			ui.Column(c.Key("att-"+id)).Padding(8, 10).Gap(6).Radius(6).Border(1, a.palette.line).Background(a.palette.alternate).AlignItems(ui.Stretch).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					name := displayAttachmentName(e.AttachmentNames[id])
-					if name == "" {
-						name = "附件 " + shortID(id)
-					}
-					ui.Text(c, name+sizeText).FontSize(13).Grow(1)
-					if ui.Button(c.Key("prev-"+id), "预览图片").FontSize(11).Clicked() {
-						a.previewAttachment(id)
-					}
-					if ui.Button(c.Key("exp-"+id), "导出").FontSize(11).Clicked() {
-						a.attach.exportConfirm = id
-					}
-					if e.TrashedAt == 0 && !a.editing && !e.changed && ui.Button(c.Key("rm-"+id), "移除").FontSize(11).TextColor(a.palette.danger).Clicked() {
-						a.removeAttachment(e, id)
-					}
-				})
-				if a.attach.exportConfirm == id {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "导出会以明文写入磁盘；本应用不提供外部程序打开。").FontSize(11).TextColor(a.palette.warning).Grow(1)
-						if ui.Button(c.Key("exp-ok-"+id), "选择导出位置").FontSize(11).Clicked() {
-							a.pickAttachmentExportPath(id)
-						}
-						if ui.Button(c.Key("exp-no-"+id), "取消").FontSize(11).Clicked() {
-							a.attach.exportConfirm = ""
-						}
-					})
+			prevLabel := "预览图片"
+			if showingPreview {
+				prevLabel = "收起预览"
+			}
+			if svCompactButton(c.Key("prev-"+id), prevLabel).Clicked() {
+				if showingPreview {
+					a.clearAttachmentPreview()
+				} else {
+					a.previewAttachment(id)
 				}
-				if a.attach.previewID == id {
-					if a.attach.previewLoading {
-						ui.Text(c, "正在隔离沙箱中解码图像…").FontSize(12).TextColor(muted)
-					} else if a.attach.previewError != "" {
-						ui.Text(c, a.attach.previewError).FontSize(12).TextColor(a.palette.warning)
-					} else if a.attach.previewBitmap != nil {
-						ui.Column(c).Gap(6).AlignItems(ui.Stretch).Children(func() {
-							a.tickPreview(c)
-							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-								label := fmt.Sprintf("内建预览：%d × %d", a.attach.previewWidth, a.attach.previewHeight)
-								if n := len(a.attach.previewDelays); n > 1 {
-									label += fmt.Sprintf(" · 动图 · %d 帧", n)
-								}
-								ui.Text(c, label).FontSize(12).TextColor(accent).Grow(1)
-								if ui.Button(c.Key("close-prev-"+id), "关闭预览").FontSize(11).Clicked() {
-									a.clearAttachmentPreview()
-								}
-							})
-							if a.attach.previewBitmap != nil {
-								ui.Image(c, a.attach.previewBitmap).MaxWidth(360).MaxHeight(240)
-							}
-						})
+			}
+			if svCompactButton(c.Key("exp-"+id), "导出").Clicked() {
+				a.attach.removeConfirm = ""
+				if a.attach.exportConfirm == id {
+					a.attach.exportConfirm = ""
+				} else {
+					a.attach.exportConfirm = id
+				}
+			}
+			if e.TrashedAt == 0 && !a.editing && !e.changed {
+				if svCompactButton(c.Key("rm-"+id), "移除").TextColor(p.danger).Clicked() {
+					a.attach.exportConfirm = ""
+					if a.attach.removeConfirm == id {
+						a.attach.removeConfirm = ""
+					} else {
+						a.attach.removeConfirm = id
 					}
+				}
+			}
+		})
+		if a.attach.exportConfirm == id {
+			ui.Row(c).Padding(10, 12).Gap(8).Radius(svRadiusControl).Background(p.warningBG).Border(1, p.warningBorder).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "导出将以明文写入磁盘并附加系统安全隔离标记，本应用不会在外部程序中打开。").FontSize(12).TextColor(p.warning).Grow(1)
+				if svCompactPrimaryButton(c.Key("exp-ok-"+id), "选择导出位置").Clicked() {
+					a.pickAttachmentExportPath(id, e.AttachmentNames[id])
+				}
+				if svCompactButton(c.Key("exp-no-"+id), "取消").Clicked() {
+					a.attach.exportConfirm = ""
 				}
 			})
+		}
+		if a.attach.removeConfirm == id {
+			ui.Row(c).Padding(10, 12).Gap(8).Radius(svRadiusControl).Background(p.dangerBG).Border(1, p.dangerBorder).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, fmt.Sprintf("确定从当前资料移除附件「%s」？", name)).FontSize(12).TextColor(p.danger).Grow(1)
+				if svCompactButton(c.Key("rm-ok-"+id), "确认移除").TextColor(p.danger).Clicked() {
+					a.attach.removeConfirm = ""
+					a.removeAttachment(e, id)
+				}
+				if svCompactButton(c.Key("rm-no-"+id), "取消").Clicked() {
+					a.attach.removeConfirm = ""
+				}
+			})
+		}
+		if a.attach.previewID == id {
+			a.attachmentPreviewView(c, id, p)
+		}
+	})
+}
+
+func (a *application) attachmentPreviewView(c *ui.Context, id string, p visualPalette) {
+	if a.attach.previewLoading {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Spinner(c).Size(16, 16)
+			ui.Text(c, "正在隔离沙箱中解码图像…").FontSize(12).TextColor(p.muted)
+		})
+		return
+	}
+	if a.attach.previewError != "" {
+		a.svBanner(c, statusWarn, a.attach.previewError, "关闭", func() {
+			a.clearAttachmentPreview()
+		})
+		return
+	}
+	if a.attach.previewBitmap == nil {
+		return
+	}
+	ui.Column(c).Gap(8).Padding(10, 12).Radius(svRadiusControl).Background(p.surface).Border(1, p.line).AlignItems(ui.Stretch).Children(func() {
+		a.tickPreview(c)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			svBadge(c, fmt.Sprintf("%d × %d", a.attach.previewWidth, a.attach.previewHeight), p.info, p.infoBG, p.infoBorder)
+			if n := len(a.attach.previewDelays); n > 1 {
+				svBadge(c, fmt.Sprintf("动图 · %d 帧", n), p.muted, p.alternate, p.line)
+			}
+			ui.Box(c).Grow(1)
+			if len(a.attach.previewDelays) > 1 {
+				playLabel := "暂停"
+				if a.attach.previewPaused {
+					playLabel = "继续"
+				}
+				if svCompactButton(c.Key("pause-prev-"+id), playLabel).Clicked() {
+					a.attach.previewPaused = !a.attach.previewPaused
+					if !a.attach.previewPaused {
+						a.attach.previewStarted = time.Time{}
+					}
+				}
+				if svCompactButton(c.Key("replay-prev-"+id), "重播").Clicked() {
+					a.attach.previewPaused = false
+					a.attach.previewStarted = time.Time{}
+					a.setPreviewFrame(0)
+				}
+			}
+			if svCompactButton(c.Key("close-prev-"+id), "关闭预览").Clicked() {
+				a.clearAttachmentPreview()
+			}
+		})
+		if a.attach.previewBitmap != nil {
+			ui.Image(c, a.attach.previewBitmap).MaxWidth(360).MaxHeight(240)
 		}
 	})
 }
