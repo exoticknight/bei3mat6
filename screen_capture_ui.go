@@ -171,37 +171,56 @@ func screenCapturePreview(raw []byte) (image.Point, *image.RGBA, error) {
 }
 
 func (a *application) screenCaptureView(c *ui.Context) {
+	p := a.palette
+	rem := max(1, int(time.Until(a.capture.expiry).Seconds()+0.9))
 	a.taskScreen(c, "截图预览", func() {
-		ui.Image(c, a.capture.preview).MaxWidth(540).MaxHeight(370)
-		ui.Text(c, fmt.Sprintf("%d × %d 像素 · PNG", a.capture.size.X, a.capture.size.Y)).FontSize(12).TextColor(muted)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			svBadge(c, fmt.Sprintf("%d × %d 像素 · PNG", a.capture.size.X, a.capture.size.Y), p.muted, p.alternate, p.line)
+			svBadge(c, fmt.Sprintf("%d 秒后自动清除", rem), p.warning, p.warningBG, p.warningBorder)
+		})
+		ui.Box(c).Padding(8).Radius(svRadiusControl).Border(1, p.line).Background(p.alternate).Children(func() {
+			ui.Image(c, a.capture.preview).MaxWidth(540).MaxHeight(370)
+		})
+		if a.capture.working {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Spinner(c).Size(16, 16)
+				ui.Text(c, "正在无钥隔离沙箱中识别二维码…").FontSize(12).TextColor(p.muted)
+			})
+		}
 		if a.capture.err != "" {
-			ui.Text(c, a.capture.err).TextColor(a.palette.danger)
+			a.svBanner(c, statusError, a.capture.err, "清除", func() {
+				a.capture.err = ""
+			})
 		}
 		if d := a.capture.decoded; d != nil {
-			ui.Text(c, "已识别动态口令").Bold()
-			ui.Text(c, fmt.Sprintf("服务=%s · 账号=%s · %s / %d位 / %d秒", d.Provider, d.Account, d.Algorithm, d.Digits, d.Period))
-			if ui.PrimaryButton(c, "新建动态口令").Clicked() {
-				a.useCapturedTOTP()
-			}
+			a.renderDecodedTOTPPreview(c, d, 0, func() {
+				if svCompactPrimaryButton(c, "新建动态口令").Clicked() {
+					a.useCapturedTOTP()
+				}
+				if svCompactButton(c, "清除结果").Clicked() {
+					*a.capture.decoded = r.TOTP{}
+					a.capture.decoded = nil
+				}
+			})
 		}
 	}, func() {
-		if ui.Button(c, "取消").Label("取消截图预览").Clicked() {
+		if svButton(c, "取消").Label("取消截图预览").Clicked() {
 			a.clearScreenCapture()
-			a.status = "已丢弃截图"
+			a.notify(statusInfo, "已丢弃截图")
 			return
 		}
 		if a.capture.working {
 			ui.Spinner(c).Size(18, 18)
 			return
 		}
-		if ui.Button(c, "另存 PNG").Clicked() {
+		if svButton(c, "另存 PNG").Clicked() {
 			a.pickScreenCapturePath()
 		}
 		e := a.current()
-		if a.canAttachScreenCapture(e) && ui.Button(c, "添加为附件").Clicked() {
+		if a.canAttachScreenCapture(e) && svButton(c, "添加为附件").Clicked() {
 			a.attachScreenCapture(e, a.capture.run)
 		}
-		if a.capture.decoded == nil && (!a.editing || (e != nil && e.Kind == "totp")) && ui.Button(c, "识别动态口令").Clicked() {
+		if a.capture.decoded == nil && (!a.editing || (e != nil && e.Kind == "totp")) && svPrimaryButton(c, "识别动态口令").Clicked() {
 			a.scanScreenCapture(e)
 		}
 	})
@@ -283,7 +302,7 @@ func (a *application) saveScreenCapture(path string) {
 				return
 			}
 			a.clearScreenCapture()
-			a.status = "截图已保存为 PNG"
+			a.notify(statusSuccess, "截图已保存为 PNG")
 		})
 	}()
 }

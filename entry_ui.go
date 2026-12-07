@@ -97,6 +97,12 @@ func entrySearch(e *entry) string {
 	}
 }
 
+func normalizeTOTPSecret(raw string) string {
+	cleaned := strings.Join(strings.Fields(raw), "")
+	cleaned = strings.ToUpper(cleaned)
+	return strings.TrimRight(cleaned, "=")
+}
+
 // prepareEntry copies variant data before asynchronous work, preserving raw
 // form values and the dirty state when validation fails.
 func prepareEntry(e *entry) (r.Entry, []byte, error) {
@@ -161,6 +167,7 @@ func prepareEntry(e *entry) (r.Entry, []byte, error) {
 	}
 	if v.TOTP != nil && e.keepSecrets&wire.SecretTOTP == 0 {
 		t := v.TOTP
+		t.Secret = normalizeTOTPSecret(t.Secret)
 		_, b32Err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(t.Secret)
 		if (t.Algorithm != "SHA1" && t.Algorithm != "SHA256" && t.Algorithm != "SHA512") || len(t.Secret) == 0 || len(t.Secret) > 4096 || b32Err != nil {
 			return v, nil, fmt.Errorf("字段格式或长度无效；验证码请检查 Base32 密钥和算法")
@@ -313,17 +320,25 @@ func (a *application) editor(c *ui.Context, e *entry) {
 }
 
 func (a *application) totpCodeView(c *ui.Context, e *entry) {
+	p := a.palette
 	v := *e.TOTP
 	digits, err1 := strconv.ParseUint(e.digits, 10, 32)
 	period, err2 := strconv.ParseUint(e.period, 10, 32)
 	if err1 != nil || err2 != nil {
-		ui.Text(c, "填好密钥、位数和周期后显示动态码").FontSize(13).TextColor(a.palette.muted)
+		ui.Column(c).Padding(16, 18).Radius(svRadiusCard).Border(1, p.line).Background(p.alternate).AlignItems(ui.Stretch).Children(func() {
+			ui.Text(c, "填好密钥、位数和周期后，此处将实时显示动态码。").FontSize(13).TextColor(p.muted)
+		})
 		return
 	}
 	v.Digits, v.Period = uint32(digits), uint32(period)
-	if e.keepSecrets&wire.SecretTOTP == 0 && strings.TrimSpace(v.Secret) == "" {
-		ui.Text(c, "填写 Base32 密钥或导入二维码后，此处将实时显示动态码").FontSize(13).TextColor(a.palette.muted)
-		return
+	if e.keepSecrets&wire.SecretTOTP == 0 {
+		v.Secret = normalizeTOTPSecret(v.Secret)
+		if v.Secret == "" {
+			ui.Column(c).Padding(16, 18).Radius(svRadiusCard).Border(1, p.line).Background(p.alternate).AlignItems(ui.Stretch).Children(func() {
+				ui.Text(c, "填写 Base32 密钥（支持空格或小写）或扫描二维码后，此处将实时显示动态码。").FontSize(13).TextColor(p.muted)
+			})
+			return
+		}
 	}
 	var code, nextCode string
 	var remaining uint32
@@ -331,7 +346,10 @@ func (a *application) totpCodeView(c *ui.Context, e *entry) {
 	if e.keepSecrets&wire.SecretTOTP != 0 && a.worker != nil {
 		a.ensureOTP(e, c.Now())
 		if a.otpEnd <= c.Now().Unix() {
-			ui.Spinner(c).Size(24, 24)
+			ui.Row(c).Padding(18, 20).Gap(10).Radius(svRadiusCard).Border(1, p.line).Background(p.alternate).AlignItems(ui.Center).Children(func() {
+				ui.Spinner(c).Size(20, 20)
+				ui.Text(c, "正在隔离进程中计算动态口令…").FontSize(13).TextColor(p.muted)
+			})
 			return
 		}
 		code, nextCode = a.otpCurrent, a.otpNext
@@ -340,18 +358,24 @@ func (a *application) totpCodeView(c *ui.Context, e *entry) {
 		code, remaining, err = otpservice.Code(v, c.Now())
 	}
 	if err != nil {
-		ui.Text(c, "验证码参数无效，请检查 Base32 密钥、算法、位数和周期").TextColor(c.Theme().Danger)
+		a.svBanner(c, statusError, "验证码参数无效，请检查 Base32 密钥、算法、位数和周期。", "", nil)
 		return
 	}
 
-	p := a.palette
 	urgent := remaining <= 5
 	tone := p.ink
 	if urgent {
 		tone = p.warning
 	}
 	ui.Column(c).Label("动态口令卡").Padding(18, 20).Gap(8).Radius(svRadiusCard).Border(1, p.line).Background(p.alternate).AlignItems(ui.Stretch).Children(func() {
-		label(c, "当前口令")
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			label(c, "当前口令")
+			if urgent {
+				svBadge(c, "即将更新", p.warning, p.warningBG, p.warningBorder)
+			}
+			ui.Box(c).Grow(1)
+			svBadge(c, fmt.Sprintf("%s · %d位 · %d秒", v.Algorithm, v.Digits, v.Period), p.muted, p.surface, p.line)
+		})
 		ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, formatCode(code)).FontSize(36).Bold().TextColor(tone)
 			a.svCopyButton(c, "totp-now-"+e.ID, "复制动态码", func() { a.copy(c, code) })
@@ -380,11 +404,6 @@ func (a *application) totpCodeView(c *ui.Context, e *entry) {
 					ui.Text(c, "秒").FontSize(10).TextColor(p.muted)
 				})
 			})
-		})
-		ui.Box(c).Height(18).Children(func() {
-			if urgent {
-				ui.Text(c, "即将更新").FontSize(12).Bold().TextColor(p.warning)
-			}
 		})
 		divider(c)
 		ui.Row(c).Height(32).Gap(10).AlignItems(ui.Center).Children(func() {

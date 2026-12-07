@@ -61,6 +61,9 @@ func (a *application) showTOTPQR(e *entry) {
 	if !a.ready || e == nil || e.TOTP == nil || a.qr.loading {
 		return
 	}
+	if a.waitForDraft(func() { a.showTOTPQR(e) }) {
+		return
+	}
 	a.clearQRState()
 	a.qr.entryID = e.ID
 	if e.keepSecrets&wire.SecretTOTP == 0 || a.worker == nil {
@@ -114,7 +117,7 @@ func (a *application) renderTOTPQRFromValue(entryHex string, t r.TOTP) {
 	a.qr.bitmap = ui.NewBitmap(img)
 	a.qr.expiry = time.Now().Add(30 * time.Second)
 	a.qr.err = ""
-	a.status = "已生成动态口令二维码（30 秒后自动隐藏）"
+	a.notify(statusInfo, "已生成动态口令二维码（30 秒后自动隐藏）")
 }
 
 func (a *application) pickQRImageForTOTP(e *entry) {
@@ -263,30 +266,77 @@ func decodeTOTPImage(ctx context.Context, parser sandbox.Parser, encodedImage []
 	return parsed, err
 }
 
+func (a *application) renderDecodedTOTPPreview(c *ui.Context, d *r.TOTP, remainingSec int, actions func()) {
+	p := a.palette
+	ui.Column(c).Padding(12, 14).Gap(10).Radius(svRadiusControl).Border(1, p.infoBorder).Background(p.surface).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).TextColor(p.success).Children(func() { nativeIcon(c, "shield-check", 15) })
+			ui.Text(c, "已识别动态口令").FontSize(13).Bold().Grow(1)
+			svBadge(c, fmt.Sprintf("%s · %d位 · %d秒", d.Algorithm, d.Digits, d.Period), p.muted, p.alternate, p.line)
+			if remainingSec > 0 {
+				svBadge(c, fmt.Sprintf("%d 秒后清除", remainingSec), p.warning, p.warningBG, p.warningBorder)
+			}
+		})
+		ui.Row(c).Gap(16).Wrap().Children(func() {
+			provider := d.Provider
+			if provider == "" {
+				provider = "未填写"
+			}
+			account := d.Account
+			if account == "" {
+				account = "未填写"
+			}
+			ui.Text(c, "服务："+provider).FontSize(12).TextColor(p.muted)
+			ui.Text(c, "账号："+account).FontSize(12).TextColor(p.muted)
+		})
+		if actions != nil {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(actions)
+		}
+	})
+}
+
 func (a *application) totpQRReadSection(c *ui.Context, e *entry) {
 	if e == nil || e.Kind != "totp" || e.TOTP == nil {
 		return
 	}
-	ui.Column(c.Key("totp-qr-read")).Gap(8).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if a.qr.entryID == e.ID && a.qr.bitmap != nil {
-				if ui.Button(c, "隐藏二维码").FontSize(12).Clicked() {
-					a.clearQRState()
-				}
-			} else if ui.Button(c, "显示二维码").FontSize(12).Clicked() {
+	p := a.palette
+	showing := a.qr.entryID == e.ID && a.qr.bitmap != nil
+	svFormSection(c.Key("totp-qr-read"), p, "qr-code", "二维码迁移", func() {
+		if showing {
+			if svCompactButton(c, "隐藏二维码").Clicked() {
+				a.clearQRState()
+			}
+		} else {
+			if svCompactButton(c, "显示二维码").Disabled(a.qr.loading).Clicked() {
 				a.showTOTPQR(e)
 			}
-		})
+		}
+	}, func() {
 		if a.qr.entryID != e.ID {
+			ui.Text(c, "可临时生成二维码供其他认证器扫码导入，30 秒或锁库后自动清除。").FontSize(12).TextColor(p.tertiary)
 			return
 		}
 		if a.qr.loading {
-			ui.Text(c, "正在生成二维码…").FontSize(12).TextColor(muted)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Spinner(c).Size(16, 16)
+				ui.Text(c, "正在生成二维码…").FontSize(12).TextColor(p.muted)
+			})
 		} else if a.qr.err != "" {
-			ui.Text(c, a.qr.err).FontSize(12).TextColor(a.palette.danger)
+			a.svBanner(c, statusError, a.qr.err, "重试", func() {
+				a.showTOTPQR(e)
+			})
 		} else if a.qr.bitmap != nil {
-			ui.Image(c, a.qr.bitmap).MaxWidth(240).MaxHeight(240)
-			ui.Text(c, "请勿在公共场合展示；30 秒或锁库后自动清除。").FontSize(11).TextColor(a.palette.warning)
+			rem := max(1, int(time.Until(a.qr.expiry).Seconds()+0.9))
+			ui.Column(c).Gap(10).AlignItems(ui.Start).Children(func() {
+				// White quiet zone ensures reliable mobile QR scanning in dark mode.
+				ui.Box(c).Padding(12).Radius(svRadiusControl).Background(ui.Hex("#FFFFFF")).Border(1, p.line).Children(func() {
+					ui.Image(c, a.qr.bitmap).MaxWidth(220).MaxHeight(220)
+				})
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					svBadge(c, fmt.Sprintf("%d 秒后自动隐藏", rem), p.warning, p.warningBG, p.warningBorder)
+					ui.Text(c, "请勿在公共场合展示，锁库后立即清除。").FontSize(12).TextColor(p.muted)
+				})
+			})
 		}
 	})
 }
@@ -298,7 +348,7 @@ func (a *application) adoptTOTPQR(e *entry) {
 	}
 	if !time.Now().Before(a.qr.decodeExpiry) {
 		a.clearQRState()
-		a.status = "二维码识别结果已过期，请重新识别"
+		a.notify(statusWarn, "二维码识别结果已过期，请重新识别")
 		return
 	}
 	if d.Provider != "" {
@@ -313,43 +363,47 @@ func (a *application) adoptTOTPQR(e *entry) {
 	e.keepSecrets &^= wire.SecretTOTP
 	a.touch(e)
 	a.clearQRState()
-	a.status = "已采纳二维码中的动态口令参数"
+	a.notify(statusSuccess, "已采纳二维码中的动态口令参数")
 }
 
 func (a *application) totpQREditSection(c *ui.Context, e *entry) {
 	if e == nil || e.Kind != "totp" || e.TOTP == nil {
 		return
 	}
-	ui.Column(c.Key("totp-qr-edit")).Gap(8).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "从图片导入二维码").FontSize(12).Clicked() {
+	p := a.palette
+	svFormSection(c.Key("totp-qr-edit"), p, "qr-code", "扫描或导入二维码", nil, func() {
+		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+			if svCompactButton(c, "从图片导入二维码").Disabled(a.qr.decoding).Clicked() {
 				a.pickQRImageForTOTP(e)
 			}
-			if ui.Button(c, "从剪贴板识别二维码").FontSize(12).Clicked() {
+			if svCompactButton(c, "从剪贴板识别二维码").Disabled(a.qr.decoding).Clicked() {
 				a.decodeClipboardQRForTOTP(e, readClipboardImage)
 			}
-			if ui.Button(c, "截图识别二维码").FontSize(12).Clicked() {
+			if svCompactButton(c, "截图识别二维码").Disabled(a.qr.decoding).Clicked() {
 				a.startScreenCapture(e)
 			}
 		})
 		if a.qr.entryID == e.ID {
 			if a.qr.decoding {
-				ui.Text(c, "正在无钥沙箱识别二维码…").FontSize(12).TextColor(muted)
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Spinner(c).Size(16, 16)
+					ui.Text(c, "正在无钥隔离沙箱中识别二维码…").FontSize(12).TextColor(p.muted)
+				})
 			}
 			if a.qr.decodeErr != "" {
-				ui.Text(c, a.qr.decodeErr).FontSize(12).TextColor(a.palette.danger)
+				a.svBanner(c, statusError, a.qr.decodeErr, "清除", func() {
+					a.resetQRDecode()
+				})
 			}
 			if d := a.qr.decoded; d != nil {
-				ui.Column(c).Padding(10, 12).Gap(6).Radius(6).Border(1, a.palette.line).Background(a.palette.alternate).AlignItems(ui.Stretch).Children(func() {
-					ui.Text(c, fmt.Sprintf("识别结果：服务=%s · 账号=%s · %s / %d位 / %d秒", d.Provider, d.Account, d.Algorithm, d.Digits, d.Period)).FontSize(12)
-					ui.Row(c).Gap(8).Children(func() {
-						if ui.PrimaryButton(c, "采纳到当前动态口令").FontSize(12).Clicked() {
-							a.adoptTOTPQR(e)
-						}
-						if ui.Button(c, "忽略").FontSize(12).Clicked() {
-							a.clearQRState()
-						}
-					})
+				rem := max(1, int(time.Until(a.qr.decodeExpiry).Seconds()+0.9))
+				a.renderDecodedTOTPPreview(c, d, rem, func() {
+					if svCompactPrimaryButton(c, "采纳到当前动态口令").Clicked() {
+						a.adoptTOTPQR(e)
+					}
+					if svCompactButton(c, "忽略").Clicked() {
+						a.clearQRState()
+					}
 				})
 			}
 		}
