@@ -18,27 +18,29 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 ## Build and run
 
+All platforms share the same `make` workflow (`make dev`, `make run`, `make build`, `make test`, `make report`, `make docs`). `make dev` rebuilds and launches with `--synthetic`, which seeds synthetic sample entries when you create a new vault.
+
 ### macOS
 
-Install the Go version in `go.mod`, Apple Command Line Tools, `pkg-config`, and native `libsodium`.
+Install the Go version in `go.mod`, Apple Command Line Tools (includes `make`), `pkg-config`, and native `libsodium`.
 
 ```sh
-CGO_ENABLED=1 go test ./... -count=1
-./build-macos.sh
+make test
+make build
 ```
 
-Launch `build/macos/bei3mat6.app`, or run `./build/macos/bei3mat6.app/Contents/MacOS/bei3mat6 --synthetic` to seed synthetic sample entries when creating a new vault.
+Run `make run` to launch `build/macos/bei3mat6.app`, or `make dev` to launch with `--synthetic`.
 
 ### Windows
 
-Install Go, MSYS2 UCRT64 GCC, and `mingw-w64-ucrt-x86_64-libsodium`.
+Install Go, MSYS2 UCRT64 GCC, `mingw-w64-ucrt-x86_64-libsodium`, and GNU `make` (for example, `winget install -e --id ezwinports.make`).
 
 ```powershell
-.\build.ps1
-.\build\windows\bei3mat6.exe
+make build
+make run
 ```
 
-`build.ps1` produces a single executable containing the GUI, key worker (`--internal-key-worker`), and LPAC parser (`--internal-lpac-parser`).
+`make build` runs `build.ps1` and produces a single executable at `build/windows/bei3mat6.exe` containing the GUI, key worker (`--internal-key-worker`), and LPAC parser (`--internal-lpac-parser`). Run `make dev` to launch with `--synthetic`.
 
 ### Linux
 

@@ -18,27 +18,29 @@
 
 ## ビルドと実行
 
+すべてのプラットフォームで共通の `make` ワークフロー（`make dev`、`make run`、`make build`、`make test`、`make report`、`make docs`）を使用します。`make dev` は再ビルドして `--synthetic` 付きで起動し、新規ボルト作成時に合成サンプルを投入します。
+
 ### macOS
 
-`go.mod` 指定の Go、Apple Command Line Tools、`pkg-config`、ネイティブ `libsodium` をインストールします。
+`go.mod` 指定の Go、Apple Command Line Tools（`make` を含む）、`pkg-config`、ネイティブ `libsodium` をインストールします。
 
 ```sh
-CGO_ENABLED=1 go test ./... -count=1
-./build-macos.sh
+make test
+make build
 ```
 
-`build/macos/bei3mat6.app` を起動します。新規ボルト作成時に合成サンプルを投入するには `./build/macos/bei3mat6.app/Contents/MacOS/bei3mat6 --synthetic` を実行します。
+`make run` で `build/macos/bei3mat6.app` を起動し、`make dev` で `--synthetic` 付きで起動します。
 
 ### Windows
 
-Go、MSYS2 UCRT64 GCC、`mingw-w64-ucrt-x86_64-libsodium` をインストールします。
+Go、MSYS2 UCRT64 GCC、`mingw-w64-ucrt-x86_64-libsodium`、および GNU `make`（例: `winget install -e --id ezwinports.make`）をインストールします。
 
 ```powershell
-.\build.ps1
-.\build\windows\bei3mat6.exe
+make build
+make run
 ```
 
-`build.ps1` は GUI、キーワーカー（`--internal-key-worker`）、LPAC パーサー（`--internal-lpac-parser`）を含む単一実行ファイルを生成します。
+`make build` は `build.ps1` を実行し、GUI、キーワーカー（`--internal-key-worker`）、LPAC パーサー（`--internal-lpac-parser`）を含む単一実行ファイルを `build/windows/bei3mat6.exe` に生成します。`--synthetic` 付きで起動するには `make dev` を実行します。
 
 ### Linux
 

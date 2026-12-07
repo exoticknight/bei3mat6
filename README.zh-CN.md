@@ -18,27 +18,29 @@
 
 ## 构建与运行
 
+三平台统一使用 `make` 工作流（`make dev`、`make run`、`make build`、`make test`、`make report`、`make docs`）。其中 `make dev` 会重新构建并以 `--synthetic` 模式启动，在创建新库时自动填充合成样例资料。
+
 ### macOS
 
-安装 `go.mod` 指定的 Go 版本、Apple Command Line Tools、`pkg-config` 及原生 `libsodium`。
+安装 `go.mod` 指定的 Go 版本、Apple Command Line Tools（自带 `make`）、`pkg-config` 及原生 `libsodium`。
 
 ```sh
-CGO_ENABLED=1 go test ./... -count=1
-./build-macos.sh
+make test
+make build
 ```
 
-启动 `build/macos/bei3mat6.app`，或运行 `./build/macos/bei3mat6.app/Contents/MacOS/bei3mat6 --synthetic` 在创建新库时填充合成样例资料。
+运行 `make run` 启动 `build/macos/bei3mat6.app`，或运行 `make dev` 以 `--synthetic` 模式启动。
 
 ### Windows
 
-安装 Go、MSYS2 UCRT64 GCC 与 `mingw-w64-ucrt-x86_64-libsodium`。
+安装 Go、MSYS2 UCRT64 GCC、`mingw-w64-ucrt-x86_64-libsodium` 与 GNU `make`（例如 `winget install -e --id ezwinports.make`）。
 
 ```powershell
-.\build.ps1
-.\build\windows\bei3mat6.exe
+make build
+make run
 ```
 
-`build.ps1` 生成单个可执行文件，内含 GUI、持钥 worker（`--internal-key-worker`）与 LPAC 解析进程（`--internal-lpac-parser`）。
+`make build` 会调用 `build.ps1` 在 `build/windows/bei3mat6.exe` 生成单个可执行文件，内含 GUI、持钥 worker（`--internal-key-worker`）与 LPAC 解析进程（`--internal-lpac-parser`）。运行 `make dev` 可用 `--synthetic` 模式启动。
 
 ### Linux
 
