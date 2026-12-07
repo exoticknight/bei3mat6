@@ -496,7 +496,7 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 			}
 
 			query := a.query
-			sf := svSearchField(c.Key("entry-search"), &query).Placeholder("搜索标题、网址、标签或账号").Label("搜索条目")
+			sf := svSearchField(c.Key("entry-search"), &query).Placeholder("搜索标题、账号、网址、标签或类型").Label("搜索条目")
 			if a.focusSearch {
 				sf.Focus()
 				a.focusSearch = false
@@ -550,13 +550,11 @@ func (a *application) listView(c *ui.Context, narrow, compact bool) {
 					ui.Row(c).Size(32, 32).Radius(svRadiusControl).Background(tileBG).TextColor(tileFG).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 						nativeIcon(c, kindIcon(e.Kind), 16)
 					})
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Justify(ui.Center).Children(func() {
 						ui.Text(c, e.Title).FontSize(13).Bold().SingleLine()
-						sub := entrySubtitle(e)
-						if sub == "" {
-							sub = kindName(e.Kind)
+						if sub := entrySubtitle(e); sub != "" {
+							ui.Text(c, sub).FontSize(12).TextColor(p.muted).SingleLine()
 						}
-						ui.Text(c, sub).FontSize(12).TextColor(p.muted).SingleLine()
 					})
 					if len(e.Attachments) > 0 {
 						ui.Box(c).TextColor(p.tertiary).Children(func() { nativeIcon(c, "paperclip", 12) })
@@ -762,11 +760,13 @@ func (a *application) entryContextMenu(c *ui.Context, m *ui.Menu, e *entry) {
 		}
 		return
 	}
-	account := e.searchAccount
+	account := ""
 	if !e.summaryOnly && e.Login != nil {
 		account = e.Login.Username
 	} else if !e.summaryOnly && e.TOTP != nil {
 		account = e.TOTP.Account
+	} else if e.Kind == "login" && e.summarySubtitle != "" && e.summarySubtitle != strings.TrimPrefix(strings.TrimPrefix(e.summaryKeywords, "https://"), "http://") {
+		account = e.summarySubtitle
 	}
 	if (e.Kind == "login" || e.Kind == "totp") && account != "" {
 		if m.Item("复制账号").Chosen() {

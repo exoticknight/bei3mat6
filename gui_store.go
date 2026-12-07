@@ -228,7 +228,7 @@ func entryFromSummary(sum wire.EntrySummary) *entry {
 	if sum.Trashed {
 		trashedAt = 1
 	}
-	e := &entry{Entry: r.Entry{ID: fmt.Sprintf("%x", sum.ID), Kind: sum.Kind, Title: sum.Title, Favorite: sum.Favorite, Archived: sum.Archived, TrashedAt: trashedAt, Created: sum.Created, Updated: sum.Updated, Used: sum.Used, Tags: sum.Tags}, summaryOnly: true, summaryDamaged: sum.Damaged, searchAccount: sum.Account, searchProvider: sum.Provider}
+	e := &entry{Entry: r.Entry{ID: fmt.Sprintf("%x", sum.ID), Kind: sum.Kind, Title: sum.Title, Favorite: sum.Favorite, Archived: sum.Archived, TrashedAt: trashedAt, Created: sum.Created, Updated: sum.Updated, Used: sum.Used, Tags: sum.Tags}, summaryOnly: true, summaryDamaged: sum.Damaged, summarySubtitle: sum.Subtitle, summaryKeywords: sum.Keywords}
 	initVariant(e)
 	return e
 }
@@ -374,8 +374,9 @@ func readView(ctx context.Context, c *w.Client, e *entry, revision uint64) (*ent
 	if err != nil {
 		return nil, err
 	}
-	out := &entry{Entry: v, keepSecrets: flags, savedStamp: fmt.Sprintf("%x", stamp), summaryDamaged: e.summaryDamaged, searchAccount: e.searchAccount, searchProvider: e.searchProvider}
+	out := &entry{Entry: v, keepSecrets: flags, savedStamp: fmt.Sprintf("%x", stamp), summaryDamaged: e.summaryDamaged}
 	initVariant(out)
+	out.summarySubtitle, out.summaryKeywords = r.SummaryIndex(out.Entry)
 	return out, nil
 }
 func (a *application) busyView(c *ui.Context) {

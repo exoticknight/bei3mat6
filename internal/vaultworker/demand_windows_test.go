@@ -523,8 +523,8 @@ func TestV5WorkerPersistsMaximumStoredTOTPSummary(t *testing.T) {
 	}
 	raw, err := store.ReadEntrySummary(id)
 	store.Close()
-	if err != nil || len(raw) != 152900 {
-		t.Fatalf("stored summary bytes = %d, want 152900: %v", len(raw), err)
+	if err != nil || len(raw) == 0 || len(raw) > f.MaxSummaryPayload {
+		t.Fatalf("stored summary bytes = %d (max %d): %v", len(raw), f.MaxSummaryPayload, err)
 	}
 	clear(raw)
 
@@ -536,8 +536,9 @@ func TestV5WorkerPersistsMaximumStoredTOTPSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantSub, wantKW := r.SummaryIndex(row)
 	got, err := c.Summaries(ctx, st.Revision, f.ID{}, 16)
-	if err != nil || len(got) != 1 || got[0].ID != w.ID(id) || got[0].Title != row.Title || got[0].Account != row.TOTP.Account || got[0].Provider != row.TOTP.Provider || len(got[0].Tags) != 64 {
+	if err != nil || len(got) != 1 || got[0].ID != w.ID(id) || got[0].Title != row.Title || got[0].Subtitle != wantSub || got[0].Keywords != wantKW || len(got[0].Tags) != 64 {
 		t.Fatal("max summary failed reopen/query", err)
 	}
 	if reads, err := c.EntryReadCount(ctx); err != nil || reads != 0 {

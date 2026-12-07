@@ -52,7 +52,7 @@ const AllSecrets = SecretPassword | SecretCardNumber | SecretCVV | SecretPhone |
 type EntrySummary struct {
 	Damaged                        bool
 	ID                             ID
-	Kind, Title, Account, Provider string
+	Kind, Title, Subtitle, Keywords string
 	Favorite                       bool
 	Archived                       bool
 	Trashed                        bool
@@ -69,8 +69,8 @@ func (s EntrySummary) Encode(e *Encoder) {
 	e.U16(0)
 	e.Bytes([]byte(s.Kind))
 	e.Bytes([]byte(s.Title))
-	e.Bytes([]byte(s.Account))
-	e.Bytes([]byte(s.Provider))
+	e.Bytes([]byte(s.Subtitle))
+	e.Bytes([]byte(s.Keywords))
 	var bits uint16
 	if s.Favorite {
 		bits |= 1
@@ -98,7 +98,7 @@ func DecodeSummary(d *Decoder) EntrySummary {
 		}
 		return EntrySummary{ID: id, Damaged: true}
 	}
-	s := EntrySummary{ID: id, Kind: string(d.Bytes(16)), Title: string(d.Bytes(1024)), Account: string(d.Bytes(65536)), Provider: string(d.Bytes(65536))}
+	s := EntrySummary{ID: id, Kind: string(d.Bytes(16)), Title: string(d.Bytes(1024)), Subtitle: string(d.Bytes(65536)), Keywords: string(d.Bytes(65536))}
 	f := d.U16()
 	s.Favorite = f&1 != 0
 	s.Archived = f&2 != 0

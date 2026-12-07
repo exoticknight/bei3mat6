@@ -54,7 +54,7 @@
 
 ## Workspace and task views
 
-- **Middle list**: Native `SearchField`, `+ New` `PopoverMenuButton` (5 entry kinds), sort selector, 58 DIP two-line rows with icon badge, subtitle (including card last-4 digits), favorite star, hover quick-copy, and right-click `ContextMenuBase`.
+- **Middle list**: Native `SearchField`, `+ New` `PopoverMenuButton` (5 entry kinds), sort selector, 58 DIP rows with icon badge, summary-backed subtitle (omitted when empty so the title centers cleanly), attachment/favorite indicators, and right-click `ContextMenuBase`.
 - **Reading detail**: Sticky header (kind badge, favorite, Edit, `...` `PopoverMenuButton` for Archive/Trash/Restore/Delete), `FieldGroup` credential card with wrapping `Selectable()` values, `CopyButton` inline checkmark feedback, 15s secret auto-hide, TOTP card with ring countdown and non-expiring footer hint, tag badges (click to filter), collapsible URL match tester, compact attachment list with in-app image preview, and collapsible history timeline.
 - **Editing detail**: Sticky header (status dot, Cancel, Save), password `Meter` + inline generator `Popover`, `TokenField` for tags, compact row editors for custom fields, URL rules, and links.
 - **Modals and centers**: Unsaved changes, destructive confirmations, and draft recovery render inside `DialogBase` / `Modal` over the workspace. Welcome/unlock/create renders inside a centered 460 DIP card with recent-vault quick unlock.
@@ -63,3 +63,21 @@
 
 - Replace string-matched error checks with typed status levels (`info`, `success`, `warn`, `error`) and non-blocking `ToastViewportBase` overlays. Toasts never contain plaintext secrets.
 - Shortcuts (`Cmd` on macOS, `Ctrl` on Windows/Linux): `Cmd/Ctrl+F` search, `Cmd/Ctrl+N` new menu, `Cmd/Ctrl+E` edit, `Cmd/Ctrl+S` save, `Cmd/Ctrl+L` lock, `Esc` dismiss popover/modal/edit/search, `Up/Down` navigate list, `Enter` unlock or open.
+
+## Entry kinds and summary index
+
+Each entry's encrypted summary frame (`EntrySummary`) stores `Title`, `Subtitle`, `Keywords`, `Tags`, and `Kind`. Both the middle list and top search read from the same `recordcodec.SummaryIndex` projection so what appears in the list never jumps on click and is always searchable.
+
+| Kind | Secret fields (on-demand only) | `Subtitle` (list line 2) | `Keywords` (extra search text) | Form hint |
+| --- | --- | --- | --- | --- |
+| `login` | `Password` | `Username` (fallback: host of `URL`) | `URL` | Hint on `Username` and `URL` |
+| `totp` | `Secret` | `Provider · Account` | `URL` | Hint on `Provider` and `Account` |
+| `card` | `Number`, `CVV` | `Issuer` | *(empty)* | Hint on `Issuer` |
+| `phone` | `Number` | `Carrier` | *(empty)* | Hint on `Carrier` |
+| `text` | *(body not indexed)* | *(empty; falls back to `#tags`)* | *(empty)* | *(none)* |
+
+When adding a new entry kind:
+
+1. Keep secret fields out of `EntrySummary` so they stay redacted until explicitly revealed or copied.
+2. Pick at most one high-distinction non-secret field for `Subtitle` and optional extra search terms for `Keywords` inside `recordcodec.SummaryIndex`.
+3. Add a subtle form hint on the indexed fields in `entry_ui.go` and update this table in `docs/en/`, `docs/zh-CN/`, and `docs/ja/`.

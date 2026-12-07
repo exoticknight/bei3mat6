@@ -24,8 +24,8 @@ import (
 )
 
 type entry struct {
-	summaryDamaged                bool
-	searchAccount, searchProvider string
+	summaryDamaged                   bool
+	summarySubtitle, summaryKeywords string
 	recordcodec.Entry
 	digits, period                    string
 	changed                           bool
@@ -276,19 +276,11 @@ func (a *application) matches(e *entry) bool {
 	if q == "" {
 		return true
 	}
-	account, provider := e.searchAccount, e.searchProvider
-	if !e.summaryOnly {
-		if e.Login != nil {
-			account = e.Login.Username
-		}
-		if e.TOTP != nil {
-			account, provider = e.TOTP.Account, e.TOTP.Provider
-		}
-	}
-	if strings.Contains(strings.ToLower(e.Title), q) || strings.Contains(strings.ToLower(account), q) || strings.Contains(strings.ToLower(provider), q) {
-		return true
-	}
-	if !e.summaryOnly && e.Login != nil && strings.Contains(strings.ToLower(e.Login.URL), q) {
+	subtitle, keywords := entrySummaryIndex(e)
+	if strings.Contains(strings.ToLower(e.Title), q) ||
+		strings.Contains(strings.ToLower(subtitle), q) ||
+		strings.Contains(strings.ToLower(keywords), q) ||
+		strings.Contains(strings.ToLower(kindName(e.Kind)), q) {
 		return true
 	}
 	for _, u := range e.URLs {
@@ -359,8 +351,21 @@ func (a *application) copy(c *ui.Context, s string) {
 }
 func label(c *ui.Context, text string) { ui.Text(c, text).FontSize(12).TextColor(c.Theme().TextMuted) }
 func (a *application) field(c *ui.Context, e *entry, name string, value *string, password bool) {
+	a.fieldHint(c, e, name, "", value, password)
+}
+func (a *application) fieldHint(c *ui.Context, e *entry, name, hint string, value *string, password bool) {
 	ui.Column(c).Gap(7).AlignItems(ui.Stretch).Children(func() {
-		label(c, name)
+		if hint == "" {
+			label(c, name)
+		} else {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, name).FontSize(12).TextColor(c.Theme().TextMuted).Grow(1)
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Tooltip("已建立索引：" + hint).Cursor(ui.CursorHelp).Children(func() {
+					svInfoTip(c, a.palette, "已建立索引："+hint)
+					ui.Text(c, hint).FontSize(11).TextColor(a.palette.tertiary).SingleLine()
+				})
+			})
+		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			bound := value
 			temporary := ""

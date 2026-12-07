@@ -38,7 +38,7 @@ func (a *application) evictSavedViews() {
 	}
 	for i, e := range a.entries {
 		if !e.changed && !e.summaryOnly {
-			s := &entry{summaryOnly: true, summaryDamaged: e.summaryDamaged, searchAccount: e.searchAccount, searchProvider: e.searchProvider}
+			s := &entry{summaryOnly: true, summaryDamaged: e.summaryDamaged, summarySubtitle: e.summarySubtitle, summaryKeywords: e.summaryKeywords}
 			s.ID, s.Kind, s.Title, s.Favorite, s.Archived, s.Created, s.Updated, s.Used, s.Tags = e.ID, e.Kind, e.Title, e.Favorite, e.Archived, e.Created, e.Updated, e.Used, e.Tags
 			if e.TrashedAt > 0 {
 				s.TrashedAt = 1

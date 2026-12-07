@@ -54,31 +54,26 @@ func newEntry(kind string) (*entry, error) {
 	}
 	return e, nil
 }
-func entrySubtitle(e *entry) string {
-	switch e.Kind {
-	case "login":
-		if e.Login.Username != "" {
-			return e.Login.Username
-		}
-		return strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(e.Login.URL), "https://"), "http://")
-	case "totp":
-		return e.TOTP.Account
-	case "card":
-		sub := e.Card.Issuer
-		digits := strings.ReplaceAll(strings.TrimSpace(e.Card.Number), " ", "")
-		if len(digits) >= 4 {
-			last4 := "尾号 " + digits[len(digits)-4:]
-			if sub != "" {
-				return sub + " · " + last4
-			}
-			return last4
-		}
-		return sub
-	case "phone":
-		return e.Phone.Carrier
-	default:
-		return ""
+func entrySummaryIndex(e *entry) (subtitle, keywords string) {
+	if e.summaryOnly {
+		return e.summarySubtitle, e.summaryKeywords
 	}
+	return r.SummaryIndex(e.Entry)
+}
+
+func entrySubtitle(e *entry) string {
+	if sub, _ := entrySummaryIndex(e); sub != "" {
+		return sub
+	}
+	if len(e.Tags) > 0 {
+		limit := min(2, len(e.Tags))
+		parts := make([]string, limit)
+		for i := 0; i < limit; i++ {
+			parts[i] = "#" + e.Tags[i]
+		}
+		return strings.Join(parts, " ")
+	}
+	return ""
 }
 func entrySearch(e *entry) string {
 	switch e.Kind {
@@ -207,7 +202,7 @@ func (a *application) editor(c *ui.Context, e *entry) {
 		})
 		switch e.Kind {
 		case "login":
-			a.field(c, e, "账号", &e.Login.Username, false)
+			a.fieldHint(c, e, "账号", "显示在列表摘要", &e.Login.Username, false)
 			a.field(c, e, "密码", &e.Login.Password, true)
 			a.svPasswordStrength(c, e.Login.Password, 12)
 			ui.Row(c).Gap(8).Children(func() {
@@ -236,12 +231,12 @@ func (a *application) editor(c *ui.Context, e *entry) {
 			if a.gen.open {
 				a.generatorPanel(c, e)
 			}
-			a.field(c, e, "网站", &e.Login.URL, false)
+			a.fieldHint(c, e, "网站", "可搜索 · 无账号时显示", &e.Login.URL, false)
 		case "text":
 			a.area(c, e, "正文", &e.Text.Body)
 		case "totp":
-			a.field(c, e, "服务", &e.TOTP.Provider, false)
-			a.field(c, e, "账号", &e.TOTP.Account, false)
+			a.fieldHint(c, e, "服务", "显示在列表摘要", &e.TOTP.Provider, false)
+			a.fieldHint(c, e, "账号", "显示在列表摘要", &e.TOTP.Account, false)
 			a.field(c, e, "密钥", &e.TOTP.Secret, true)
 			ui.Collapsible(c, "高级参数（算法、位数、周期与网址）", &a.entryAdvanced, func() {
 				ui.Column(c).Gap(10).Padding(8, 0).AlignItems(ui.Stretch).Children(func() {
@@ -262,7 +257,7 @@ func (a *application) editor(c *ui.Context, e *entry) {
 				})
 			})
 		case "card":
-			a.field(c, e, "发卡行", &e.Card.Issuer, false)
+			a.fieldHint(c, e, "发卡行", "显示在列表摘要", &e.Card.Issuer, false)
 			a.field(c, e, "持卡人", &e.Card.Holder, false)
 			a.field(c, e, "卡号", &e.Card.Number, true)
 			ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
@@ -283,7 +278,7 @@ func (a *application) editor(c *ui.Context, e *entry) {
 					a.field(c, e, "电话号码", &e.Phone.Number, true)
 				})
 			})
-			a.field(c, e, "运营商", &e.Phone.Carrier, false)
+			a.fieldHint(c, e, "运营商", "显示在列表摘要", &e.Phone.Carrier, false)
 		}
 	})
 	if e.Kind == "login" {

@@ -15,13 +15,7 @@ func encodeStoredSummary(id f.ID, v r.Entry) ([]byte, error) {
 		Favorite: v.Favorite, Archived: v.Archived, Trashed: v.TrashedAt > 0,
 		Created: v.Created, Updated: v.Updated, Used: v.Used,
 	}
-	if v.Login != nil {
-		summary.Account = v.Login.Username
-	}
-	if v.TOTP != nil {
-		summary.Account = v.TOTP.Account
-		summary.Provider = v.TOTP.Provider
-	}
+	summary.Subtitle, summary.Keywords = r.SummaryIndex(v)
 	summary.Encode(&out)
 	out.U16(uint16(len(v.Links)))
 	for _, link := range v.Links {

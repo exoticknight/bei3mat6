@@ -7,6 +7,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// svInfoTip renders a subtle universal info icon with a native hover tooltip and help cursor.
+func svInfoTip(c *ui.Context, p visualPalette, tip string) {
+	ui.Box(c).TextColor(p.tertiary).Tooltip(tip).Cursor(ui.CursorHelp).Children(func() { nativeIcon(c, "info", 12) })
+}
+
 // svBadge renders a compact pill badge using Steel Vault semantic colors.
 func svBadge(c *ui.Context, text string, fg, bg, border ui.Color) {
 	ui.Row(c).Padding(3, 9).Radius(999).Background(bg).Border(1, border).AlignItems(ui.Center).Shrink(0).Children(func() {

@@ -171,7 +171,12 @@ func (a *application) readExtensions(c *ui.Context, e *entry) {
 	p := a.palette
 	if len(e.Tags) > 0 {
 		ui.Column(c.Key("ext-tags")).Gap(8).AlignItems(ui.Stretch).Children(func() {
-			svSectionHeader(c, "tag", "标签", nil)
+			svSectionHeader(c, "tag", "标签", func() {
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Tooltip("已建立索引：支持按标签筛选与搜索，无副标题时显示在列表").Cursor(ui.CursorHelp).Children(func() {
+					svInfoTip(c, p, "已建立索引：支持按标签筛选与搜索，无副标题时显示在列表")
+					ui.Text(c, "列表索引").FontSize(11).TextColor(p.tertiary)
+				})
+			})
 			ui.Row(c).Gap(6).Wrap().Children(func() {
 				for _, tag := range e.Tags {
 					tName := tag

@@ -39,6 +39,10 @@ func (a *application) hideSecrets() {
 }
 
 func (a *application) readValueRow(c *ui.Context, name, value string, secret bool, last bool) {
+	a.readValueRowIndexed(c, name, value, secret, last, "")
+}
+
+func (a *application) readValueRowIndexed(c *ui.Context, name, value string, secret bool, last bool, indexTip string) {
 	remote := false
 	if e := a.current(); e != nil {
 		remote = secret && e.keepSecrets&secretField(name) != 0 && a.worker != nil
@@ -60,7 +64,14 @@ func (a *application) readValueRow(c *ui.Context, name, value string, secret boo
 		row.Border(1, a.palette.line).BorderWidth(0, 0, 1, 0)
 	}
 	row.Children(func() {
-		ui.Text(c, name).Width(88).FontSize(12).TextColor(a.palette.muted).Shrink(0)
+		if indexTip != "" {
+			ui.Row(c).Width(88).Gap(5).AlignItems(ui.Center).Shrink(0).Tooltip(indexTip).Cursor(ui.CursorHelp).Children(func() {
+				ui.Text(c, name).FontSize(12).TextColor(a.palette.muted).SingleLine()
+				svInfoTip(c, a.palette, indexTip)
+			})
+		} else {
+			ui.Text(c, name).Width(88).FontSize(12).TextColor(a.palette.muted).Shrink(0)
+		}
 		shown := value
 		if secret && !a.revealed(name) && (value != "" || remote) {
 			shown = "••••••••••••"
@@ -115,17 +126,17 @@ func (a *application) readEntry(c *ui.Context, e *entry) {
 	switch e.Kind {
 	case "login":
 		svFieldGroup(c, p, func() {
-			a.readValueRow(c, "账号", e.Login.Username, false, false)
+			a.readValueRowIndexed(c, "账号", e.Login.Username, false, false, "已建立索引：显示在列表摘要并支持快速搜索")
 			a.readValueRow(c, "密码", e.Login.Password, true, false)
-			a.readValueRow(c, "网站", e.Login.URL, false, true)
+			a.readValueRowIndexed(c, "网站", e.Login.URL, false, true, "已建立索引：支持快速搜索，无账号时显示在列表摘要")
 		})
 		a.readURLRules(c, e)
 	case "totp":
 		a.totpCodeView(c, e)
 		a.totpQRReadSection(c, e)
 		svFieldGroup(c, p, func() {
-			a.readValueRow(c, "服务", e.TOTP.Provider, false, false)
-			a.readValueRow(c, "账号", e.TOTP.Account, false, true)
+			a.readValueRowIndexed(c, "服务", e.TOTP.Provider, false, false, "已建立索引：显示在列表摘要并支持快速搜索")
+			a.readValueRowIndexed(c, "账号", e.TOTP.Account, false, true, "已建立索引：显示在列表摘要并支持快速搜索")
 		})
 	case "text":
 		svFieldGroup(c, p, func() {
@@ -146,7 +157,7 @@ func (a *application) readEntry(c *ui.Context, e *entry) {
 		a.textExportActions(c, e)
 	case "card":
 		svFieldGroup(c, p, func() {
-			a.readValueRow(c, "发卡行", e.Card.Issuer, false, false)
+			a.readValueRowIndexed(c, "发卡行", e.Card.Issuer, false, false, "已建立索引：显示在列表摘要并支持快速搜索")
 			a.readValueRow(c, "持卡人", e.Card.Holder, false, false)
 			a.readValueRow(c, "卡号", e.Card.Number, true, false)
 			a.readValueRow(c, "有效期", e.Card.Expiry, false, false)
@@ -156,7 +167,7 @@ func (a *application) readEntry(c *ui.Context, e *entry) {
 		svFieldGroup(c, p, func() {
 			a.readValueRow(c, "国家/地区", e.Phone.Country, false, false)
 			a.readValueRow(c, "电话号码", e.Phone.DialCode+" "+e.Phone.Number, true, false)
-			a.readValueRow(c, "运营商", e.Phone.Carrier, false, true)
+			a.readValueRowIndexed(c, "运营商", e.Phone.Carrier, false, true, "已建立索引：显示在列表摘要并支持快速搜索")
 		})
 	}
 	a.readExtensions(c, e)

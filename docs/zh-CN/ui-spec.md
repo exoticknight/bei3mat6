@@ -54,7 +54,7 @@
 
 ## 工作台与任务视图
 
-- **中栏列表**：原生 `SearchField`、「+ 新建」`PopoverMenuButton`（5 类资料）、排序下拉、58 DIP 双行条目（带图标底块、副标题含银行卡尾号、收藏星标、悬停快捷复制与右键 `ContextMenuBase`）。
+- **中栏列表**：原生 `SearchField`、「+ 新建」`PopoverMenuButton`（5 类资料）、排序下拉、58 DIP 列表行（带图标底块、同源于索引帧的副标题、无副标题时标题垂直居中、附件与收藏微标，以及右键 `ContextMenuBase`）。
 - **阅读详情**：Sticky 顶栏（类型胶囊、收藏、编辑、`...` `PopoverMenuButton` 用于归档/回收站/还原/彻底删除）、`FieldGroup` 凭证卡片（值允许换行并 `Selectable()`）、`CopyButton` 就地对勾反馈、秘密 15 秒自动隐藏、TOTP 圆环卡与非临期底行提示、可点击筛选的标签胶囊、折叠式网址匹配测试、紧凑附件列表与内建图片预览、折叠历史时间线。
 - **编辑详情**：Sticky 顶栏（未保存点、取消、保存）、密码强度条 `Meter` + 内联生成器 `Popover`、`TokenField` 标签输入，以及自定义字段、网址规则与关联资料的紧凑行式编辑。
 - **弹窗与中心页**：未保存离开确认、破坏性确认与草稿恢复均在工作台之上通过 `DialogBase` / `Modal` 呈现；欢迎/解锁/创建页采用居中 460 DIP 卡片并支持最近库一键解锁。
@@ -63,3 +63,21 @@
 
 - 用强类型状态级别（`info`、`success`、`warn`、`error`）与非阻塞 `ToastViewportBase` 替代字符串错误猜测。Toast 绝不携带明文秘密。
 - 快捷键（macOS 为 `Cmd`，Windows/Linux 为 `Ctrl`）：`Cmd/Ctrl+F` 搜索、`Cmd/Ctrl+N` 新建菜单、`Cmd/Ctrl+E` 编辑、`Cmd/Ctrl+S` 保存、`Cmd/Ctrl+L` 锁定、`Esc` 依次关闭浮层/弹窗/编辑/搜索、`Up/Down` 切换列表、`Enter` 解锁或打开。
+
+## 条目类型与索引帧契约
+
+每条资料的加密索引帧（`EntrySummary`）统一存储 `Title`、`Subtitle`、`Keywords`、`Tags` 与 `Kind`。中栏列表与顶部搜索共同读取 `recordcodec.SummaryIndex` 产出的同一份索引数据，确保点击前后副标题绝不跳变、列表所见即可搜。
+
+| 类型 | 秘密字段（仅按需读取） | `Subtitle`（列表第二行） | `Keywords`（补充搜索词） | 表单轻微提示 |
+| --- | --- | --- | --- | --- |
+| `login` | `Password` | `Username`（为空时显示 `URL` 域名） | `URL` | 账号、网站标注提示 |
+| `totp` | `Secret` | `Provider · Account` | `URL` | 服务、账号标注提示 |
+| `card` | `Number`、`CVV` | `Issuer`（发卡行） | *（留空）* | 发卡行标注提示 |
+| `phone` | `Number` | `Carrier`（运营商） | *（留空）* | 运营商标注提示 |
+| `text` | *（正文不进索引帧）* | *（留空；有标签时显示 `#标签`）* | *（留空）* | *（无）* |
+
+未来新增条目类型时遵循以下清单：
+
+1. 秘密字段绝不写入 `EntrySummary`，保持按需解密或复制。
+2. 在 `recordcodec.SummaryIndex` 中仅挑选 1 个高区分度非秘密字段作为 `Subtitle`，按需补充 `Keywords`。
+3. 在 `entry_ui.go` 中为参与索引的字段加上轻微提示，并同步更新 `docs/en/`、`docs/zh-CN/`、`docs/ja/` 三语表格。
