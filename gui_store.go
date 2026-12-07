@@ -399,25 +399,25 @@ func (a *application) busyView(c *ui.Context) {
 	}
 	a.taskScreen(c, title, func() { ui.Spinner(c).Size(32, 32) }, func() {
 		if a.restoring {
-			if ui.Button(c, "取消恢复").Clicked() {
+			if svButton(c, "取消恢复").Clicked() {
 				a.endTask()
 				a.cancelRestore()
 				a.status = "恢复未确认完成；输出若存在可能不完整，请选择新位置重试"
 			}
 			return
 		}
-		ui.Text(c, "中止后请重新打开并核对保存结果。").FontSize(12).TextColor(muted).Grow(1)
-		if ui.Button(c, "中止并锁定").Clicked() {
+		ui.Text(c, "中止后请重新打开并核对保存结果。").FontSize(12).TextColor(a.palette.muted).Grow(1)
+		if svButton(c, "中止并锁定").Clicked() {
 			a.finish("lock")
 		}
 	})
 }
 func (a *application) recoveryView(c *ui.Context) {
-	a.taskScreen(c, "文件需要修复", func() { ui.Text(c, "最近保存可能丢失，或文件曾被改动。").TextColor(c.Theme().Warning) }, func() {
-		if ui.Button(c, "锁定并返回").Clicked() {
+	a.taskScreen(c, "文件需要修复", func() { ui.Text(c, "最近保存可能丢失，或文件曾被改动。").TextColor(a.palette.warning) }, func() {
+		if svButton(c, "锁定并返回").Clicked() {
 			a.finish("lock")
 		}
-		if ui.PrimaryButton(c, "验证并修复").Label("验证并修复头部").Clicked() {
+		if svPrimaryButton(c, "验证并修复").Label("验证并修复头部").Clicked() {
 			a.repair()
 		}
 	})

@@ -130,14 +130,14 @@ func (a *application) taskFeedback(c *ui.Context) {
 	} else if len([]rune(message)) > 75 {
 		message = "操作未完成，请查看错误详情。"
 	}
-	ui.Column(c).Padding(12).Radius(7).Gap(8).Background(a.palette.dangerBG).AlignItems(ui.Stretch).Children(func() {
+	ui.Column(c).Padding(12).Radius(svRadiusControl).Gap(8).Background(a.palette.dangerBG).Border(1, a.palette.dangerBorder).AlignItems(ui.Stretch).Children(func() {
 		ui.Text(c, message).TextColor(a.palette.danger)
 		if message != a.status {
-			if ui.Button(c, "错误详情").FontSize(12).Clicked() {
+			if svCompactButton(c, "错误详情").Clicked() {
 				a.failureDetails = !a.failureDetails
 			}
 			if a.failureDetails {
-				ui.Text(c, a.status).FontSize(12).Selectable().TextColor(muted)
+				ui.Text(c, a.status).FontSize(12).Selectable().TextColor(a.palette.muted)
 			}
 		}
 	})

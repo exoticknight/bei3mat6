@@ -501,12 +501,15 @@ func (a *application) readAttachments(c *ui.Context, e *entry) {
 	ui.Column(c.Key("entry-attachments")).Gap(10).AlignItems(ui.Stretch).Children(func() {
 		svSectionHeader(c, "paperclip", title, func() {
 			if e.TrashedAt == 0 && !a.editing && !e.changed {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if svCompactButton(c, "添加附件").Clicked() {
+				svMenuButton(c.Key("att-add-menu"), "添加附件", func(m *ui.Menu) {
+					if m.Item("选择本地文件…").Chosen() {
 						a.pickAttachmentFile(e)
 					}
-					if svCompactButton(c, "截图做附件").Clicked() {
+					if m.Item("区域截图…").Chosen() {
 						a.startScreenCapture(e)
+					}
+					if m.Item("从剪贴板粘贴图片").Chosen() {
+						a.acquireClipboardImage(e, readClipboardImage)
 					}
 				})
 			}

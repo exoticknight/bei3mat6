@@ -20,8 +20,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func summarizeImportPreview(action string, entries []*entry) (preserved, sourceMissing, targetLimits string) {
-	var logins, totps, texts, cards, phones, tags, fields, urlRules, attachments, history, secrets int
+func summarizeImportCounts(entries []*entry) (badges []string, attachments, history, secrets int) {
+	var logins, totps, texts, cards, phones, tags, fields, urlRules int
 	for _, e := range entries {
 		switch e.Kind {
 		case "login":
@@ -46,29 +46,44 @@ func summarizeImportPreview(action string, entries []*entry) (preserved, sourceM
 		attachments += len(e.Attachments)
 		history += len(e.History)
 	}
-	preserved = fmt.Sprintf("密码 %d · 动态口令 %d · 文本 %d · 银行卡 %d · 电话 %d（标签 %d，自定义字段 %d，附加网址 %d）",
-		logins, totps, texts, cards, phones, tags, fields, urlRules)
-	switch action {
-	case "import-1pux":
-		preserved += fmt.Sprintf(" · 附件 %d · 受保护自定义字段 %d", attachments, secrets)
-	case "import-bitwarden":
-		targetLimits = "不导入历史；文件夹映射为标签；含内嵌附件的文件会被拒绝；未指定或不支持的网址模式不参与匹配"
-	case "import-protonpass":
-		targetLimits = "不导入通行密钥（Passkey）、历史、别名元数据或附件"
-	case "import-browser-csv":
-		targetLimits = "浏览器 CSV 映射登录基础字段，未知列并入备注；不导入历史或附件原件"
-	case "import-csv":
-		targetLimits = "MyGo CSV 支持五类资料的基础字段；其他 CSV 的未知列并入备注。CSV 不含历史或附件原件"
-	case "import-kdbx":
-		preserved += fmt.Sprintf(" · 当前附件引用 %d · 历史版本 %d（版本附件随版本保留）", attachments, history)
-		if history == 0 {
-			sourceMissing = "历史版本"
+	add := func(label string, n int) {
+		if n > 0 {
+			badges = append(badges, fmt.Sprintf("%s %d", label, n))
 		}
-		targetLimits = "不采用 KeePass 自动填充配置；受保护字段保留为秘密，其余未知字段与分组并入备注"
-	default:
-		targetLimits = "附件原件需通过完整加密备份迁移"
 	}
-	return preserved, sourceMissing, targetLimits
+	add("密码", logins)
+	add("动态口令", totps)
+	add("文本", texts)
+	add("银行卡", cards)
+	add("电话", phones)
+	add("标签", tags)
+	add("自定义字段", fields)
+	add("附加网址", urlRules)
+	add("附件", attachments)
+	add("历史版本", history)
+	add("受保护字段", secrets)
+	return badges, attachments, history, secrets
+}
+
+func summarizeImportNotes(action string, history int) (sourceMissing, targetLimits string) {
+	switch action {
+	case "import-bitwarden":
+		targetLimits = "不导入历史版本；文件夹将转为标签；不支持的网址匹配模式会原样保留但不参与匹配。"
+	case "import-protonpass":
+		targetLimits = "不导入通行密钥（Passkey）、历史版本、邮箱别名信息或附件。"
+	case "import-browser-csv":
+		targetLimits = "仅导入登录基础字段，其余列将合并到备注；不含历史版本与附件。"
+	case "import-csv":
+		targetLimits = "支持五类资料的基础字段，其余列将合并到备注；不含历史版本与附件。"
+	case "import-kdbx":
+		if history == 0 {
+			sourceMissing = "源文件未包含历史版本"
+		}
+		targetLimits = "受保护字段保留为秘密，其余未知字段与分组将合并到备注；不导入自动填充脚本。"
+	default:
+		targetLimits = "附件原件请通过「完整加密备份」迁移。"
+	}
+	return sourceMissing, targetLimits
 }
 
 func isTransfer(action string) bool {
@@ -89,66 +104,76 @@ func (a *application) clearImportPreview() {
 	a.importOnePuxReport = wire.OnePuxReport{}
 }
 func (a *application) transferView(c *ui.Context) {
+	p := a.palette
 	importing := strings.HasPrefix(a.toolAction, "import-")
 	if importing && a.importChecked {
-		ui.Text(c, fmt.Sprintf("%d 条资料", len(a.importEntries))).FontSize(20).Bold()
-		ui.Text(c, "新建副本，不覆盖已有资料。").TextColor(muted)
+		badges, _, history, _ := summarizeImportCounts(a.importEntries)
+		sourceMissing, targetLimits := summarizeImportNotes(a.toolAction, history)
 		if a.toolAction == "import-1pux" {
-			ui.Text(c, "原始 1PUX 是明文文件，仍保留在磁盘。").FontSize(12).TextColor(c.Theme().Warning)
-		} else {
-			ui.Text(c, "源文件仍保留在磁盘。").FontSize(12).TextColor(c.Theme().Warning)
-		}
-		preserved, sourceMissing, targetLimits := summarizeImportPreview(a.toolAction, a.importEntries)
-		if a.toolAction == "import-1pux" {
-			r := a.importOnePuxReport
-			if r.DeclaredFiles == 0 {
-				sourceMissing = "没有附件引用"
-			} else if r.MissingFiles != 0 {
-				sourceMissing = fmt.Sprintf("%d 处附件引用缺少原件", r.MissingFiles)
+			rep := a.importOnePuxReport
+			if rep.DeclaredFiles == 0 {
+				sourceMissing = "源文件未包含附件"
+			} else if rep.MissingFiles != 0 {
+				sourceMissing = fmt.Sprintf("%d 处附件缺少原件，将跳过", rep.MissingFiles)
 			}
-			if r.Unversioned != 0 {
+			if rep.Unversioned != 0 {
 				if sourceMissing != "" {
 					sourceMissing += "；"
 				}
-				sourceMissing += "未标注 1PUX 版本"
+				sourceMissing += "未标注 1PUX 格式版本"
 			}
-			limits := []string{"资料并入当前库，不建立来源库分组"}
-			if r.History != 0 {
-				limits = append(limits, fmt.Sprintf("%d 条密码历史未导入", r.History))
+			limits := []string{"资料将合并到当前库（不保留来源分组）"}
+			if rep.History != 0 {
+				limits = append(limits, fmt.Sprintf("%d 条历史密码未导入", rep.History))
 			}
-			if r.DowngradedItems != 0 {
-				limits = append(limits, fmt.Sprintf("%d 条专用资料按文本资料保存", r.DowngradedItems))
+			if rep.DowngradedItems != 0 {
+				limits = append(limits, fmt.Sprintf("%d 条专用资料将按文本保存", rep.DowngradedItems))
 			}
-			if r.Reformatted != 0 {
-				limits = append(limits, fmt.Sprintf("%d 个字段按文本或秘密文本保存", r.Reformatted))
+			if rep.Reformatted != 0 {
+				limits = append(limits, fmt.Sprintf("%d 个字段按文本或秘密保存", rep.Reformatted))
 			}
-			if r.Unsupported != 0 {
-				limits = append(limits, fmt.Sprintf("%d 处字段或附件描述不支持", r.Unsupported))
+			if rep.Unsupported != 0 {
+				limits = append(limits, fmt.Sprintf("%d 项不支持的字段或附件描述已跳过", rep.Unsupported))
 			}
 			targetLimits = strings.Join(limits, "；")
 		}
 		if a.importDroppedLinks != 0 || a.importDroppedAttachments != 0 {
-			targetLimits += fmt.Sprintf("；未带目标资料的关联 %d 处、未带原件的附件引用 %d 处不导入", a.importDroppedLinks, a.importDroppedAttachments)
+			targetLimits += fmt.Sprintf("；已忽略 %d 条失效关联与 %d 处缺失原件的附件", a.importDroppedLinks, a.importDroppedAttachments)
 		}
 		if a.importUnavailableHistory != 0 {
-			targetLimits += fmt.Sprintf("；%d 个历史版本缺少关联目标，不能回滚", a.importUnavailableHistory)
+			targetLimits += fmt.Sprintf("；%d 个历史版本因关联目标缺失，导入后不支持回滚", a.importUnavailableHistory)
 		}
-		ui.Text(c, "已解析保留："+preserved).FontSize(12).TextColor(accent)
-		if sourceMissing != "" {
-			ui.Text(c, "源文件未提供："+sourceMissing).FontSize(12).TextColor(muted)
+
+		svFormSection(c, p, "arrow-down-to-line", fmt.Sprintf("待导入 %d 条资料", len(a.importEntries)), nil, func() {
+			ui.Text(c, "将以全新副本写入当前资料库，不会覆盖或修改已有资料。").FontSize(12).TextColor(p.muted)
+			if len(badges) > 0 {
+				ui.Row(c).Gap(6).Wrap().Children(func() {
+					for _, b := range badges {
+						svBadge(c, b, p.accent, p.accentSoft, p.infoBorder)
+					}
+				})
+			}
+			if sourceMissing != "" {
+				ui.Text(c, sourceMissing).FontSize(12).TextColor(p.muted)
+			}
+		})
+		srcWarn := "源文件仍保留在磁盘，导入完成后建议自行妥善清理。"
+		if a.toolAction == "import-1pux" {
+			srcWarn = "原始 1PUX 为明文文件且仍保留在磁盘，导入完成后建议及时删除。"
 		}
+		a.svBanner(c, statusWarn, srcWarn, "", nil)
 		if targetLimits != "" {
-			ui.Text(c, "目标不支持/已降级："+targetLimits).FontSize(12).TextColor(c.Theme().Warning)
+			a.svBanner(c, statusInfo, "格式差异提示："+targetLimits, "", nil)
 		}
-		ui.Scroll(c.Key("import-preview-list")).MaxHeight(260).Border(1, a.palette.line).Radius(8).Padding(8, 12).Children(func() {
+		ui.Scroll(c.Key("import-preview-list")).MaxHeight(260).Border(1, p.line).Radius(svRadiusControl).Padding(8, 12).Children(func() {
 			ui.Column(c).Gap(6).AlignItems(ui.Stretch).Children(func() {
 				for i, e := range a.importEntries {
 					if i >= 200 {
-						ui.Text(c, fmt.Sprintf("另有 %d 条资料将一并导入…", len(a.importEntries)-200)).FontSize(12).TextColor(muted)
+						ui.Text(c, fmt.Sprintf("另有 %d 条资料将一并导入…", len(a.importEntries)-200)).FontSize(12).TextColor(p.muted)
 						break
 					}
 					ui.Row(c.Key(fmt.Sprintf("imp-%d", i))).Gap(8).AlignItems(ui.Center).Children(func() {
-						svBadge(c, kindName(e.Kind), a.palette.muted, a.palette.surface, a.palette.line)
+						svBadge(c, kindName(e.Kind), p.muted, p.surface, p.line)
 						ui.Text(c, e.Title).FontSize(13).SingleLine().Grow(1)
 					})
 				}
@@ -176,35 +201,34 @@ func (a *application) transferView(c *ui.Context) {
 			}
 			a.formInput(c, "KDBX 确认密码", "确认密码", &a.toolConfirm, true)
 		}
-		scopeNote := fmt.Sprintf("%d 条资料 · 不含附件原件", a.state.Counts.Entries)
+		scopeNote := fmt.Sprintf("共 %d 条资料 · 不包含附件原件", a.state.Counts.Entries)
 		if a.toolAction == "export-bitwarden" {
-			scopeNote = fmt.Sprintf("%d 条资料 · 保留登录、多网址规则、卡片、文本、自定义字段与关联 TOTP；不含附件原件与历史", a.state.Counts.Entries)
+			scopeNote = fmt.Sprintf("共 %d 条资料 · 保留登录、附加网址、银行卡、文本、自定义字段与关联动态口令；不含附件原件与历史版本", a.state.Counts.Entries)
 		} else if a.toolAction == "export-kdbx" {
-			scopeNote = fmt.Sprintf("%d 条资料 · 含当前及历史附件；不含标签、自定义字段及附加网址规则", a.state.Counts.Entries)
+			scopeNote = fmt.Sprintf("共 %d 条资料 · 加密文件，包含当前与历史附件；不含标签、自定义字段与附加网址规则", a.state.Counts.Entries)
 		} else if a.toolAction != "export-json" {
-			scopeNote = fmt.Sprintf("%d 条资料 · 不含附件原件、历史、标签、自定义字段及附加网址规则", a.state.Counts.Entries)
+			scopeNote = fmt.Sprintf("共 %d 条资料 · 仅含基础字段，不包含附件、历史版本、标签、自定义字段与附加网址", a.state.Counts.Entries)
 		}
-		ui.Text(c, scopeNote).TextColor(muted)
+		a.svBanner(c, statusInfo, scopeNote, "", nil)
 		if a.state.Counts.Entries > wire.MaxTransferEntries {
-			ui.Text(c, "超过 65,536 条，无法单次交换。请使用完整加密备份。").TextColor(c.Theme().Warning)
+			a.svBanner(c, statusWarn, "资料超过 65,536 条，无法单次交换，请改用「完整加密备份」。", "", nil)
 		} else if !strings.HasSuffix(a.toolAction, "kdbx") {
-			ui.Text(c, "文件将以明文保存。").TextColor(c.Theme().Danger)
-			svCheckbox(c, &a.recoveryConsent, "确认导出明文")
+			a.svBanner(c, statusError, "导出文件将以明文保存到磁盘，任何可读取该文件的人都能看到全部密码。", "", nil)
+			svCheckbox(c, &a.recoveryConsent, "我了解风险，确认导出明文文件")
 		} else {
-			svCheckbox(c, &a.recoveryConsent, "确认导出范围")
+			svCheckbox(c, &a.recoveryConsent, "已确认以上导出范围")
 		}
 	}
 	if strings.HasSuffix(a.toolAction, "kdbx") {
-		if svCompactButton(c, "格式说明").Clicked() {
-			a.transferDetails = !a.transferDetails
-		}
-		if a.transferDetails {
-			if importing {
-				ui.Text(c, "保留历史、附件、回收站状态和受保护字段；分组及其余未知字段转为备注。不采用自动填充配置。").FontSize(12).TextColor(muted)
-			} else {
-				ui.Text(c, "导出基础字段、关联、历史和附件；归档状态仅 MyGo 往返保留。不含标签、自定义字段、附加网址规则和自动填充配置。").FontSize(12).TextColor(muted)
-			}
-		}
+		ui.Collapsible(c, "查看 KDBX 格式兼容性说明", &a.transferDetails, func() {
+			ui.Box(c).Padding(8, 0).Children(func() {
+				if importing {
+					ui.Text(c, "保留历史版本、附件、回收站状态与受保护字段；分组及其余未知字段将合并到备注，不导入自动填充脚本。").FontSize(12).TextColor(p.muted)
+				} else {
+					ui.Text(c, "导出基础字段、关联关系、历史版本与附件；归档状态仅在 bei3mat6 往返导入时保留，不含标签、自定义字段与附加网址规则。").FontSize(12).TextColor(p.muted)
+				}
+			})
+		})
 	}
 }
 func (a *application) transferActions(c *ui.Context) {

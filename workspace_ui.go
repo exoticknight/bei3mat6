@@ -702,6 +702,12 @@ func (a *application) detailView(c *ui.Context, narrow bool) {
 		ui.Scroll(c.Key("detail-" + e.ID)).Grow(1).MinHeight(0).Children(func() {
 			ui.Column(c).Padding(20, 28, 32).AlignItems(ui.Stretch).Children(func() {
 				ui.Column(c).MaxWidth(740).AlignItems(ui.Stretch).Gap(16).Children(func() {
+					if a.audit.returnBanner {
+						a.svBanner(c, statusInfo, "来自安全中心 · 修复并保存后可一键返回复查。", "返回安全中心", func() {
+							a.audit.returnBanner = false
+							a.navigate("audit")
+						})
+					}
 					if e.summaryDamaged {
 						a.svBanner(c, statusWarn, "摘要损坏，此条暂不参与搜索。", "重建摘要", func() {
 							if !a.editing && !e.changed {

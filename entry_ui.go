@@ -191,9 +191,15 @@ func (a *application) editor(c *ui.Context, e *entry) {
 	p := a.palette
 	if e.Kind == "totp" {
 		a.totpCodeView(c, e)
-		a.totpQREditSection(c, e)
 	}
-	svFormSection(c, p, kindIcon(e.Kind), "基础信息", nil, func() {
+	var baseTrailing func()
+	if e.Kind == "totp" {
+		baseTrailing = func() { a.totpImportMenu(c, e) }
+	}
+	svFormSection(c, p, kindIcon(e.Kind), "基础信息", baseTrailing, func() {
+		if e.Kind == "totp" {
+			a.totpImportPanel(c, e)
+		}
 		ui.Column(c).Gap(7).AlignItems(ui.Stretch).Children(func() {
 			label(c, "标题")
 			if svInput(c, &e.Title).Label("编辑标题").Changed() {

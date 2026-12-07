@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/png"
 	"io"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,7 @@ type screenCaptureState struct {
 	run                uint64
 	cancel             context.CancelFunc
 	hidden             bool
+	fromClipboard      bool
 	working            bool
 	target             string
 	raw                []byte
@@ -57,13 +59,97 @@ func (a *application) startScreenCapture(e *entry) {
 	a.acquireScreenCapture(e, screencap.Capture)
 }
 
+func (a *application) acquireClipboardImage(e *entry, readImage func() ([]byte, error)) {
+	if !a.ready || a.busy || a.dialogOpen || a.capture.cancel != nil || a.capture.hidden || a.capture.preview != nil || a.qr.decoding {
+		return
+	}
+	rawInput, err := readImage()
+	if err != nil {
+		a.notify(statusWarn, err.Error())
+		return
+	}
+	if len(rawInput) == 0 || len(rawInput) > screencap.MaxBytes {
+		clear(rawInput)
+		a.notify(statusWarn, "剪贴板图片大小须在 1 字节至 16 MiB 之间")
+		return
+	}
+	a.clearScreenCapture()
+	a.hideSecrets()
+	a.capture.fromClipboard = true
+	if e != nil {
+		a.capture.target = e.ID
+	}
+	run, generation := a.capture.run, a.generation
+	parser := parserFor(a.workerPath)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	a.capture.cancel = cancel
+	go func() {
+		defer cancel()
+		defer clear(rawInput)
+		pixels, decodeErr := parser.DecodeFirstFrame(ctx, bytes.NewReader(rawInput), uint64(len(rawInput)))
+		var encodedPNG []byte
+		var size image.Point
+		var preview *image.RGBA
+		err := decodeErr
+		if err == nil {
+			defer clear(pixels.Data)
+			if pixels.Width == 0 || pixels.Height == 0 || len(pixels.Data) != int(pixels.Width)*int(pixels.Height)*4 {
+				err = errors.New("无法解析剪贴板图片")
+			} else {
+				full := &image.RGBA{
+					Pix:    pixels.Data,
+					Stride: int(pixels.Width) * 4,
+					Rect:   image.Rect(0, 0, int(pixels.Width), int(pixels.Height)),
+				}
+				var buf bytes.Buffer
+				if encErr := png.Encode(&buf, full); encErr != nil {
+					err = encErr
+				} else {
+					encodedPNG = buf.Bytes()
+					size, preview, err = screenCapturePreview(encodedPNG)
+				}
+			}
+		}
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		a.post(func() {
+			if a.capture.run != run || a.generation != generation || !a.ready {
+				clear(encodedPNG)
+				if preview != nil {
+					clear(preview.Pix)
+				}
+				return
+			}
+			a.capture.cancel = nil
+			if err != nil {
+				clear(encodedPNG)
+				if preview != nil {
+					clear(preview.Pix)
+				}
+				a.clearScreenCapture()
+				if errors.Is(err, screencap.ErrTooLarge) {
+					a.notify(statusWarn, "剪贴板图片过大，请缩小后重试")
+				} else {
+					a.notify(statusError, "无法解析剪贴板图片，请确认剪贴板中包含有效图片")
+				}
+				return
+			}
+			a.capture.raw, a.capture.size, a.capture.pixels = encodedPNG, size, preview
+			a.capture.preview = ui.NewBitmap(preview)
+			a.capture.expiry = time.Now().Add(2 * time.Minute)
+			a.status, a.statusLevel = "", statusNone
+		})
+	}()
+}
+
 func (a *application) acquireScreenCapture(e *entry, take func(context.Context) ([]byte, error)) {
 	if !a.ready || a.busy || a.dialogOpen || a.capture.cancel != nil || a.capture.hidden || a.capture.preview != nil || a.qr.decoding {
 		return
 	}
 	a.clearScreenCapture()
 	a.hideSecrets()
-	a.status = "拖动鼠标框选屏幕区域，按 Esc 取消"
+	a.status, a.statusLevel = "拖动鼠标框选屏幕区域，按 Esc 取消", statusNone
 	if e != nil {
 		a.capture.target = e.ID
 	}
@@ -129,23 +215,23 @@ func (a *application) completeScreenCapture(run, generation uint64, raw []byte, 
 		a.clearScreenCapture()
 		switch {
 		case errors.Is(err, screencap.ErrCanceled), errors.Is(err, context.Canceled):
-			a.status = "已取消截图"
+			a.notify(statusInfo, "已取消截图")
 		case errors.Is(err, context.DeadlineExceeded):
-			a.status = "截图选择已超时"
+			a.notify(statusWarn, "截图选择已超时")
 		case errors.Is(err, screencap.ErrUnavailable):
-			a.status = "当前桌面不支持区域截图"
+			a.notify(statusWarn, "当前桌面不支持区域截图")
 		case errors.Is(err, screencap.ErrDenied):
-			a.status = "未获屏幕录制权限，请在系统设置中允许截图后重试"
+			a.notify(statusError, "未获屏幕录制权限，请在系统设置中允许截图并重启应用后重试")
 		case errors.Is(err, screencap.ErrTooLarge):
-			a.status = "截图区域过大，请缩小范围后重试"
+			a.notify(statusWarn, "截图区域过大，请缩小范围后重试")
 		default:
-			a.status = "截图失败，请重试"
+			a.notify(statusError, "截图失败，请重试")
 		}
 	} else {
 		a.capture.raw, a.capture.size, a.capture.pixels = raw, size, preview
 		a.capture.preview = ui.NewBitmap(preview)
 		a.capture.expiry = time.Now().Add(2 * time.Minute)
-		a.status = ""
+		a.status, a.statusLevel = "", statusNone
 	}
 	if hidden && a.win != nil {
 		a.win.Show()
@@ -173,7 +259,11 @@ func screenCapturePreview(raw []byte) (image.Point, *image.RGBA, error) {
 func (a *application) screenCaptureView(c *ui.Context) {
 	p := a.palette
 	rem := max(1, int(time.Until(a.capture.expiry).Seconds()+0.9))
-	a.taskScreen(c, "截图预览", func() {
+	title := "截图预览"
+	if a.capture.fromClipboard {
+		title = "剪贴板图片预览"
+	}
+	a.taskScreen(c, title, func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			svBadge(c, fmt.Sprintf("%d × %d 像素 · PNG", a.capture.size.X, a.capture.size.Y), p.muted, p.alternate, p.line)
 			svBadge(c, fmt.Sprintf("%d 秒后自动清除", rem), p.warning, p.warningBG, p.warningBorder)
@@ -259,7 +349,7 @@ func (a *application) completeScreenCapturePath(generation, run uint64, path str
 	}
 	if !time.Now().Before(a.capture.expiry) {
 		a.clearScreenCapture()
-		a.status = "截图预览已过期"
+		a.notify(statusWarn, "截图预览已过期")
 		return
 	}
 	if err != nil {
@@ -318,7 +408,11 @@ func (a *application) attachScreenCapture(e *entry, run uint64) {
 	if run != a.capture.run || !a.canAttachScreenCapture(e) || len(a.capture.raw) == 0 {
 		return
 	}
-	a.attachSource(e, "截图-"+time.Now().Format("20060102-150405")+".png", func() (io.ReadCloser, uint64, error) {
+	prefix := "截图-"
+	if a.capture.fromClipboard {
+		prefix = "剪贴板-"
+	}
+	a.attachSource(e, prefix+time.Now().Format("20060102-150405")+".png", func() (io.ReadCloser, uint64, error) {
 		if run != a.capture.run || len(a.capture.raw) == 0 {
 			return nil, 0, screencap.ErrCanceled
 		}

@@ -21,11 +21,11 @@ func (a *application) textExportActions(c *ui.Context, e *entry) {
 	if !a.ready || e.changed || !a.persisted(e.ID) || e.TrashedAt != 0 {
 		return
 	}
-	ui.Row(c).Padding(8, 0).Gap(8).Children(func() {
-		if ui.Button(c, "导出原始文本").Clicked() {
+	ui.Row(c).Padding(4, 0).Gap(8).Children(func() {
+		if svCompactButton(c, "导出原始文本").Clicked() {
 			a.openTextExport(e, "export-text")
 		}
-		if ui.Button(c, "导出加密原始文本").Clicked() {
+		if svCompactButton(c, "导出加密原始文本").Clicked() {
 			a.openTextExport(e, "export-text-age")
 		}
 	})
@@ -41,18 +41,19 @@ func (a *application) openTextExport(e *entry, action string) {
 }
 
 func (a *application) textExportForm(c *ui.Context) {
-	ui.Text(c, "导出该资料已保存的正文。标题、备注、附件和历史不包含在文件中。").TextColor(muted)
+	p := a.palette
+	a.svBanner(c, statusInfo, "仅导出该资料已保存的正文，不包含标题、备注、附件与历史版本。", "", nil)
 	fileInput(c, "文本输出路径", "文件位置", &a.toolPath, func() { a.pickToolPath(false) })
 	a.formInput(c, "文本导出当前主密码", "当前主密码", &a.toolPassword, true)
 	if a.toolAction == "export-text-age" {
 		a.formInput(c, "文本导出文件密码", "独立导出密码", &a.toolNew, true)
 		a.svPasswordStrength(c, a.toolNew, 12)
 		a.formInput(c, "文本导出确认密码", "确认导出密码", &a.toolConfirm, true)
-		ui.Text(c, "建议 12 个字符以上且与主密码不同。可使用 age 工具离线解密。").TextColor(muted)
-		ui.Checkbox(c, &a.recoveryConsent, "确认导出 age 加密文件")
+		ui.Text(c, "建议 12 个字符以上且与主密码不同，可使用 age 工具离线解密。").FontSize(12).TextColor(p.muted)
+		svCheckbox(c, &a.recoveryConsent, "确认导出 age 加密文件")
 	} else {
-		ui.Text(c, "正文将以未加密的 UTF-8 文本保存。").TextColor(c.Theme().Danger)
-		ui.Checkbox(c, &a.recoveryConsent, "确认导出明文")
+		a.svBanner(c, statusError, "正文将以未加密的明文 UTF-8 文本保存到磁盘。", "", nil)
+		svCheckbox(c, &a.recoveryConsent, "确认导出明文")
 	}
 }
 

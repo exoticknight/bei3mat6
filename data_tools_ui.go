@@ -154,10 +154,10 @@ func (a *application) toolsView(c *ui.Context) {
 		if a.toolCode != "" {
 			ui.Text(c, a.toolCode).FontSize(18).Bold().Selectable()
 			a.svBanner(c, statusWarn, "请离线保存此恢复码。此码仅显示一次，可用于重设主密码。", "", nil)
-			if ui.Button(c, "复制恢复码").Clicked() {
+			if svButton(c, "复制恢复码").Clicked() {
 				a.copy(c, a.toolCode)
 			}
-			ui.Checkbox(c, &a.recoveryConsent, "我已离线保存")
+			svCheckbox(c, &a.recoveryConsent, "我已离线保存")
 			return
 		}
 		if isTextExport(a.toolAction) {
@@ -190,28 +190,28 @@ func (a *application) toolsView(c *ui.Context) {
 		switch a.toolAction {
 		case "password", "recovery-off":
 		case "recovery-on":
-			ui.Checkbox(c, &a.recoveryConsent, "我会离线保存恢复码")
+			svCheckbox(c, &a.recoveryConsent, "我会离线保存恢复码")
 		case "backup":
-			ui.Text(c, fmt.Sprintf("%d 条已保存资料 · 包含设置和附件 · 不含草稿", a.state.Counts.Entries)).TextColor(muted)
-			ui.Text(c, a.backupDescription()).TextColor(muted)
-			ui.Text(c, "建议保存到其他磁盘或离线介质。").FontSize(12).TextColor(c.Theme().Warning)
+			a.svBanner(c, statusInfo, fmt.Sprintf("包含 %d 条已保存资料、设置与附件，不含未保存草稿。", a.state.Counts.Entries), "", nil)
+			ui.Text(c, a.backupDescription()).FontSize(12).TextColor(p.muted)
+			ui.Text(c, "建议保存到其他磁盘或离线介质。").FontSize(12).TextColor(p.warning)
 		}
 	}, func() {
 		if a.toolAction == "" {
-			if ui.Button(c, "返回资料").Label("返回条目").Clicked() {
+			if svButton(c, "返回资料").Label("返回条目").Clicked() {
 				a.closeTools()
 			}
 			return
 		}
 		if a.toolCode != "" {
-			if ui.PrimaryButton(c, "完成").Disabled(!a.recoveryConsent).Clicked() {
+			if svPrimaryButton(c, "完成").Disabled(!a.recoveryConsent).Clicked() {
 				a.toolCode = ""
 				a.closeTools()
 			}
 			return
 		}
 		if isTextExport(a.toolAction) {
-			if ui.PrimaryButton(c, "导出").Disabled(!a.recoveryConsent).Clicked() {
+			if svPrimaryButton(c, "导出").Disabled(!a.recoveryConsent).Clicked() {
 				a.runTextExport()
 			}
 			return
@@ -225,7 +225,7 @@ func (a *application) toolsView(c *ui.Context) {
 			return
 		}
 		text := map[string]string{"password": "更改主密码", "backup": "创建备份", "restore": "恢复新库", "recovery-on": "生成恢复码", "recovery-off": "关闭恢复码"}[a.toolAction]
-		if ui.PrimaryButton(c, text).Clicked() {
+		if svPrimaryButton(c, text).Clicked() {
 			a.runDataOperation()
 		}
 	})

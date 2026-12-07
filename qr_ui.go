@@ -31,6 +31,8 @@ type qrState struct {
 	decoding     bool
 	decodeCancel context.CancelFunc
 	decodeErr    string
+	uriInputOpen bool
+	uriDraft     string
 }
 
 func (a *application) clearQRState() {
@@ -55,6 +57,8 @@ func (a *application) resetQRDecode() {
 	}
 	a.qr.decodeExpiry = time.Time{}
 	a.qr.decodeErr = ""
+	a.qr.uriInputOpen = false
+	a.qr.uriDraft = ""
 }
 
 func (a *application) showTOTPQR(e *entry) {
@@ -363,49 +367,140 @@ func (a *application) adoptTOTPQR(e *entry) {
 	e.keepSecrets &^= wire.SecretTOTP
 	a.touch(e)
 	a.clearQRState()
-	a.notify(statusSuccess, "已采纳二维码中的动态口令参数")
+	a.notify(statusSuccess, "已采纳动态口令参数")
 }
 
-func (a *application) totpQREditSection(c *ui.Context, e *entry) {
+// extractOTPAuthURI locates an otpauth://totp/... URI inside arbitrary text.
+func extractOTPAuthURI(text string) string {
+	lower := strings.ToLower(text)
+	idx := strings.Index(lower, "otpauth://totp/")
+	if idx < 0 {
+		return ""
+	}
+	rest := text[idx:]
+	end := strings.IndexAny(rest, " \t\r\n\"'<>()[]")
+	if end >= 0 {
+		rest = rest[:end]
+	}
+	return strings.TrimRight(rest, ".,;")
+}
+
+func (a *application) openOTPAuthURIInput(e *entry) {
+	if a.busy || a.dialogOpen || a.qr.decoding || !a.ready || e == nil || e.Kind != "totp" {
+		return
+	}
+	a.resetQRDecode()
+	a.qr.entryID = e.ID
+	a.qr.uriInputOpen = true
+}
+
+func (a *application) decodeClipboardOTPAuthForTOTP(e *entry, readText func() string) {
+	if a.busy || a.dialogOpen || a.qr.decoding || !a.ready || e == nil || e.Kind != "totp" {
+		return
+	}
+	raw := ""
+	if readText != nil {
+		raw = readText()
+	}
+	a.decodeOTPAuthURIForTOTP(e, raw, true)
+}
+
+func (a *application) decodeOTPAuthURIForTOTP(e *entry, raw string, fromClipboard bool) {
+	if a.busy || a.dialogOpen || a.qr.decoding || !a.ready || e == nil || e.Kind != "totp" {
+		return
+	}
+	a.resetQRDecode()
+	a.qr.entryID = e.ID
+	uri := extractOTPAuthURI(raw)
+	if uri == "" {
+		if fromClipboard {
+			a.qr.decodeErr = "剪贴板中未找到有效的 otpauth://totp/ 链接"
+		} else {
+			a.qr.decodeErr = "未找到有效的 otpauth://totp/ 链接，请检查输入"
+		}
+		a.notify(statusWarn, a.qr.decodeErr)
+		return
+	}
+	parsed, err := qrotp.ParseOTPAuthURI(uri)
+	if err != nil {
+		a.qr.decodeErr = "动态口令链接格式无效，仅支持标准 TOTP 链接"
+		a.notify(statusError, a.qr.decodeErr)
+		return
+	}
+	a.qr.decoded = &parsed
+	a.qr.decodeExpiry = time.Now().Add(time.Minute)
+	a.notify(statusInfo, "已解析动态口令链接，请核对后采纳")
+}
+
+func (a *application) totpImportMenu(c *ui.Context, e *entry) {
 	if e == nil || e.Kind != "totp" || e.TOTP == nil {
 		return
 	}
+	svMenuButton(c.Key("totp-import-menu"), "导入", func(m *ui.Menu) {
+		if m.Item("截图识别二维码").Chosen() {
+			a.startScreenCapture(e)
+		}
+		if m.Item("从图片文件识别…").Chosen() {
+			a.pickQRImageForTOTP(e)
+		}
+		if m.Item("从剪贴板图片识别").Chosen() {
+			a.decodeClipboardQRForTOTP(e, readClipboardImage)
+		}
+		m.Separator()
+		if m.Item("从剪贴板提取链接").Chosen() {
+			a.decodeClipboardOTPAuthForTOTP(e, mygo.Clipboard.ReadText)
+		}
+		if m.Item("手动输入链接…").Chosen() {
+			a.openOTPAuthURIInput(e)
+		}
+	}).Disabled(a.qr.decoding)
+}
+
+func (a *application) totpImportPanel(c *ui.Context, e *entry) {
+	if e == nil || e.Kind != "totp" || e.TOTP == nil || a.qr.entryID != e.ID {
+		return
+	}
+	if !a.qr.uriInputOpen && !a.qr.decoding && a.qr.decodeErr == "" && a.qr.decoded == nil {
+		return
+	}
 	p := a.palette
-	svFormSection(c.Key("totp-qr-edit"), p, "qr-code", "扫描或导入二维码", nil, func() {
-		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-			if svCompactButton(c, "从图片导入二维码").Disabled(a.qr.decoding).Clicked() {
-				a.pickQRImageForTOTP(e)
-			}
-			if svCompactButton(c, "从剪贴板识别二维码").Disabled(a.qr.decoding).Clicked() {
-				a.decodeClipboardQRForTOTP(e, readClipboardImage)
-			}
-			if svCompactButton(c, "截图识别二维码").Disabled(a.qr.decoding).Clicked() {
-				a.startScreenCapture(e)
-			}
-		})
-		if a.qr.entryID == e.ID {
-			if a.qr.decoding {
+	ui.Column(c.Key("totp-import-panel")).Gap(8).AlignItems(ui.Stretch).Children(func() {
+		if a.qr.uriInputOpen {
+			ui.Column(c.Key("totp-uri-input-card")).Padding(12, 14).Gap(8).Radius(svRadiusControl).Border(1, p.line).Background(p.alternate).AlignItems(ui.Stretch).Children(func() {
+				ui.Text(c, "粘贴或输入 otpauth://totp/ 链接（解析后需确认才会写入表单）").FontSize(12).TextColor(p.muted)
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Spinner(c).Size(16, 16)
-					ui.Text(c, "正在无钥隔离沙箱中识别二维码…").FontSize(12).TextColor(p.muted)
-				})
-			}
-			if a.qr.decodeErr != "" {
-				a.svBanner(c, statusError, a.qr.decodeErr, "清除", func() {
-					a.resetQRDecode()
-				})
-			}
-			if d := a.qr.decoded; d != nil {
-				rem := max(1, int(time.Until(a.qr.decodeExpiry).Seconds()+0.9))
-				a.renderDecodedTOTPPreview(c, d, rem, func() {
-					if svCompactPrimaryButton(c, "采纳到当前动态口令").Clicked() {
-						a.adoptTOTPQR(e)
+					svInput(c.Key("totp-uri-draft"), &a.qr.uriDraft).Placeholder("otpauth://totp/…").Label("动态口令链接").Grow(1).MinWidth(0)
+					if svCompactPrimaryButton(c, "解析").Disabled(strings.TrimSpace(a.qr.uriDraft) == "").Clicked() {
+						draft := a.qr.uriDraft
+						a.decodeOTPAuthURIForTOTP(e, draft, false)
 					}
-					if svCompactButton(c, "忽略").Clicked() {
-						a.clearQRState()
+					if svCompactButton(c, "取消").Clicked() {
+						a.resetQRDecode()
 					}
 				})
-			}
+			})
+		}
+		if a.qr.decoding {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Spinner(c).Size(16, 16)
+				ui.Text(c, "正在无钥隔离沙箱中识别二维码…").FontSize(12).TextColor(p.muted)
+			})
+		}
+		if a.qr.decodeErr != "" {
+			a.svBanner(c, statusError, a.qr.decodeErr, "清除", func() {
+				a.resetQRDecode()
+			})
+		}
+		if d := a.qr.decoded; d != nil {
+			rem := max(1, int(time.Until(a.qr.decodeExpiry).Seconds()+0.9))
+			a.renderDecodedTOTPPreview(c, d, rem, func() {
+				if svCompactPrimaryButton(c, "采纳到当前动态口令").Clicked() {
+					a.adoptTOTPQR(e)
+				}
+				if svCompactButton(c, "忽略").Clicked() {
+					a.clearQRState()
+				}
+			})
 		}
 	})
 }

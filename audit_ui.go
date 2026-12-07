@@ -15,17 +15,18 @@ import (
 )
 
 type auditState struct {
-	open      bool
-	running   bool
-	done      bool
-	revision  uint64
-	omitted   uint32
-	stop      *atomic.Bool
-	processed uint32
-	total     uint32
-	findings  []wire.AuditFinding
-	err       string
-	serial    uint64
+	open         bool
+	running      bool
+	done         bool
+	returnBanner bool
+	revision     uint64
+	omitted      uint32
+	stop         *atomic.Bool
+	processed    uint32
+	total        uint32
+	findings     []wire.AuditFinding
+	err          string
+	serial       uint64
 }
 
 func (a *application) cancelAudit() {
@@ -44,6 +45,7 @@ func (a *application) cancelAudit() {
 func (a *application) clearAuditState() {
 	a.cancelAudit()
 	a.audit.open = false
+	a.audit.returnBanner = false
 	a.audit.processed = 0
 	a.audit.total = 0
 	a.audit.findings = nil
@@ -54,8 +56,12 @@ func (a *application) startAudit() {
 	if !a.ready || a.worker == nil || a.blockWritesDuringSummaryScan() {
 		return
 	}
+	if a.waitForDraft(func() { a.startAudit() }) {
+		return
+	}
 	a.cancelAudit()
 	a.audit.open = true
+	a.audit.returnBanner = false
 	a.audit.running = true
 	a.audit.revision = a.state.Revision
 	a.audit.omitted = 0
@@ -208,7 +214,7 @@ func (a *application) auditView(c *ui.Context) {
 				ui.Column(c).MaxWidth(820).Gap(16).AlignItems(ui.Stretch).Children(func() {
 					ui.Text(c, "在隔离进程中检查登录资料与银行卡健康状态，不导出或留存密码副本。").FontSize(13).TextColor(p.muted)
 					if a.audit.running {
-						ui.Column(c).Padding(14, 16).Gap(8).Radius(10).Background(p.infoBG).Border(1, p.infoBorder).AlignItems(ui.Stretch).Children(func() {
+						ui.Column(c).Padding(14, 16).Gap(8).Radius(svRadiusCard).Background(p.infoBG).Border(1, p.infoBorder).AlignItems(ui.Stretch).Children(func() {
 							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 								ui.Spinner(c).Size(16, 16)
 								ui.Text(c, fmt.Sprintf("正在后台扫描：%d / %d", a.audit.processed, a.audit.total)).FontSize(13).TextColor(p.info)
@@ -250,6 +256,7 @@ func (a *application) auditView(c *ui.Context) {
 						a.svBanner(c, statusSuccess, "检查完成，未发现安全风险项。", "", nil)
 					}
 
+					visibleFindings := 0
 					ui.Column(c).Gap(8).AlignItems(ui.Stretch).Children(func() {
 						for _, item := range findings {
 							if a.auditFilter != "" {
@@ -263,12 +270,13 @@ func (a *application) auditView(c *ui.Context) {
 									continue
 								}
 							}
+							visibleFindings++
 							idHex := hex.EncodeToString(item.ID[:])
 							title := titleByID[idHex]
 							if title == "" {
 								title = shortID(idHex)
 							}
-							ui.Row(c.Key("af-"+idHex)).Padding(12, 16).Gap(12).Radius(10).Border(1, p.line).Background(p.alternate).AlignItems(ui.Center).Children(func() {
+							ui.Row(c.Key("af-"+idHex)).Padding(12, 16).Gap(12).Radius(svRadiusCard).Border(1, p.line).Background(p.alternate).AlignItems(ui.Center).Children(func() {
 								ui.Column(c).Grow(1).Gap(6).Children(func() {
 									ui.Text(c, title).FontSize(14).Bold()
 									ui.Row(c).Gap(6).Wrap().Children(func() {
@@ -292,13 +300,19 @@ func (a *application) auditView(c *ui.Context) {
 										}
 									})
 								})
-								if ui.Button(c.Key("open-af-"+idHex), "前往修复 →").FontSize(12).Clicked() {
+								if svCompactButton(c.Key("open-af-"+idHex), "前往修复 →").Clicked() {
 									a.audit.open = false
+									a.audit.returnBanner = true
 									a.navigate("related:" + idHex)
 								}
 							})
 						}
 					})
+					if current && a.auditFilter != "" && len(findings) > 0 && visibleFindings == 0 {
+						a.svBanner(c, statusInfo, "当前筛选类别下暂无待处理项。", "查看全部", func() {
+							a.auditFilter = ""
+						})
+					}
 				})
 			})
 		})

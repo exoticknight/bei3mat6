@@ -324,6 +324,9 @@ func (a *application) performNavigation(action string) {
 	if action != "audit" {
 		a.audit.open = false
 	}
+	if !strings.HasPrefix(action, "related:") {
+		a.audit.returnBanner = false
+	}
 	switch {
 	case action == "import-done":
 		a.toolsPage = true

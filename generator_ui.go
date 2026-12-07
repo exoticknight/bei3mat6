@@ -119,27 +119,19 @@ type generatorPanelOptions struct {
 func (g *generatorState) panel(c *ui.Context, options generatorPanelOptions) {
 	g.init()
 	p := options.palette
-	ui.Column(c).Gap(10).Padding(12).Background(p.alternate).Radius(8).Border(1, p.line).AlignItems(ui.Stretch).Children(func() {
+	ui.Column(c).Gap(12).Padding(14).Background(p.alternate).Radius(svRadiusCard).Border(1, p.line).AlignItems(ui.Stretch).Children(func() {
 		if !options.passwordOnly {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				for _, tab := range []struct{ id, label string }{
-					{"password", "随机密码"},
-					{"passphrase", "口令短语"},
-					{"username", "用户名"},
-				} {
-					b := ui.Button(c, tab.label).FontSize(12)
-					if tab.id == "username" {
-						b.Label("用户名生成模式")
-					}
-					if g.tab == tab.id {
-						b.Background(p.selected).TextColor(p.accent)
-					}
-					if b.Clicked() && g.tab != tab.id {
-						g.tab = tab.id
-						g.lastKind, g.lastValue, g.status = "", "", ""
-					}
+			tabCodes := []string{"password", "passphrase", "username"}
+			tabIdx := 0
+			for i, code := range tabCodes {
+				if g.tab == code {
+					tabIdx = i
 				}
-			})
+			}
+			if ui.Segmented(c.Key("gen-mode"), &tabIdx, "随机密码", "口令短语", "用户名").Label("生成模式").Changed() {
+				g.tab = tabCodes[tabIdx]
+				g.lastKind, g.lastValue, g.status = "", "", ""
+			}
 		} else {
 			g.tab = "password"
 		}
@@ -148,15 +140,15 @@ func (g *generatorState) panel(c *ui.Context, options generatorPanelOptions) {
 		case "password":
 			g.passwordPanel(c, options)
 		case "passphrase":
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				label(c, "词数 (3-12)")
-				ui.TextInput(c.Key("gen-pp-words"), &g.ppWords).Label("短语词数").Width(64)
+			ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+				label(c, "词数 (3–12)")
+				svInput(c.Key("gen-pp-words"), &g.ppWords).Label("短语词数").Width(64)
 				label(c, "分隔符")
-				ui.Select(c.Key("gen-pp-sep"), &g.ppOpt.Separator, []string{"-", " ", ".", "_"}).Label("短语分隔符").Width(72)
-				ui.Checkbox(c.Key("gen-pp-cap"), &g.ppOpt.Capitalize, "首字母大写")
-				ui.Checkbox(c.Key("gen-pp-num"), &g.ppOpt.IncludeNumber, "包含数字")
+				svCompactSelect(c.Key("gen-pp-sep"), &g.ppOpt.Separator, []string{"-", " ", ".", "_"}).Label("短语分隔符").Width(72)
+				svCheckbox(c.Key("gen-pp-cap"), &g.ppOpt.Capitalize, "首字母大写")
+				svCheckbox(c.Key("gen-pp-num"), &g.ppOpt.IncludeNumber, "包含数字")
 			})
-			if ui.PrimaryButton(c, "生成口令短语").Clicked() {
+			if svPrimaryButton(c, "生成口令短语").Clicked() {
 				n, err := strconv.Atoi(g.ppWords)
 				if err != nil {
 					g.status = "词数须为 3–12 的整数"
@@ -183,7 +175,7 @@ func (g *generatorState) panel(c *ui.Context, options generatorPanelOptions) {
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				label(c, "规则")
-				if ui.Select(c.Key("gen-un-mode"), &cur, modeLabels).Label("用户名规则").Width(140).Changed() {
+				if svSelect(c.Key("gen-un-mode"), &cur, modeLabels).Label("用户名规则").Width(140).Changed() {
 					for i, lbl := range modeLabels {
 						if lbl == cur {
 							g.unOpt.Mode = modeCodes[i]
@@ -191,16 +183,16 @@ func (g *generatorState) panel(c *ui.Context, options generatorPanelOptions) {
 					}
 				}
 				if g.unOpt.Mode == "plus_alias" {
-					ui.TextInput(c.Key("gen-un-email"), &g.unOpt.BaseEmail).Placeholder("base@example.com").Label("基础邮箱").Grow(1).MinWidth(0)
+					svInput(c.Key("gen-un-email"), &g.unOpt.BaseEmail).Placeholder("base@example.com").Label("基础邮箱").Grow(1).MinWidth(0)
 				} else if g.unOpt.Mode == "random_handle" {
 					label(c, "长度")
-					ui.TextInput(c.Key("gen-un-len"), &g.unLenText).Label("随机用户名长度").Width(64)
+					svInput(c.Key("gen-un-len"), &g.unLenText).Label("随机用户名长度").Width(64)
 				} else {
 					label(c, "分隔符")
-					ui.Select(c.Key("gen-un-sep"), &g.unOpt.Separator, []string{".", "_", "-", ""}).Label("用户名分隔符").Width(72)
+					svSelect(c.Key("gen-un-sep"), &g.unOpt.Separator, []string{".", "_", "-", ""}).Label("用户名分隔符").Width(72)
 				}
 			})
-			if ui.PrimaryButton(c, "生成用户名").Clicked() {
+			if svPrimaryButton(c, "生成用户名").Clicked() {
 				opt := g.unOpt
 				if opt.Mode == "random_handle" {
 					n, err := strconv.Atoi(g.unLenText)
@@ -225,23 +217,28 @@ func (g *generatorState) panel(c *ui.Context, options generatorPanelOptions) {
 		}
 
 		if !options.passwordOnly && len(g.history) > 0 {
-			history := fmt.Sprintf("本次生成历史（%d）", len(g.history))
+			divider(c)
+			historyTitle := fmt.Sprintf("本次生成历史 (%d)", len(g.history))
 			if options.apply != nil {
-				history = fmt.Sprintf("本次会话生成历史（%d，锁库后自动清空）", len(g.history))
+				historyTitle = fmt.Sprintf("本次会话生成历史 (%d · 锁库清空)", len(g.history))
 			}
-			label(c, history)
-			for i, item := range g.history {
-				if i >= 5 {
-					break
-				}
-				ui.Row(c.Key(fmt.Sprintf("gen-hist-%d", i))).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, item.Kind).FontSize(11).TextColor(p.muted).Width(56)
-					ui.Text(c, item.Value).FontSize(12).Grow(1).MinWidth(0).SingleLine()
-					if options.copyResult != nil && iconButton(c, "copy", fmt.Sprintf("复制历史 %d", i+1)).Clicked() {
-						options.copyResult(c, item.Value)
+			svSectionHeader(c, "history", historyTitle, nil)
+			ui.Column(c).Gap(6).AlignItems(ui.Stretch).Children(func() {
+				for i, item := range g.history {
+					if i >= 5 {
+						break
 					}
-				})
-			}
+					it := item
+					ui.Row(c.Key(fmt.Sprintf("gen-hist-%d", i))).Padding(6, 10).Gap(8).Radius(svRadiusControl).Background(p.surface).Border(1, p.line).AlignItems(ui.Center).Children(func() {
+						svBadge(c, it.Kind, p.muted, p.alternate, p.line)
+						ui.Text(c, it.Value).FontSize(12).Selectable().Grow(1).MinWidth(0).SingleLine()
+						ui.Text(c, it.At.Format("15:04:05")).FontSize(11).TextColor(p.tertiary).SingleLine()
+						if options.copyResult != nil && iconButton(c, "copy", fmt.Sprintf("复制历史 %d", i+1)).Clicked() {
+							options.copyResult(c, it.Value)
+						}
+					})
+				}
+			})
 		}
 		if g.status != "" {
 			ui.Text(c, g.status).FontSize(12).TextColor(p.muted)
@@ -250,14 +247,27 @@ func (g *generatorState) panel(c *ui.Context, options generatorPanelOptions) {
 }
 
 func (g *generatorState) passwordPanel(c *ui.Context, options generatorPanelOptions) {
+	p := options.palette
 	if g.lastKind != "密码" && g.status == "" {
 		g.refreshPassword(options.minLength, false)
 	}
 	g.generatorResult(c, options, true)
 	if g.lastKind == "密码" && g.lastValue != "" {
 		score := passwordStrength(g.lastValue)
-		ui.Text(c, "强度参考 · "+[]string{"较弱", "一般", "较强", "强"}[score-1]).FontSize(12)
-		ui.Progress(c, float64(score)/4).Height(5)
+		labels := []string{"较弱", "一般", "较强", "强"}
+		fg, bg, border := p.danger, p.dangerBG, p.dangerBorder
+		switch score {
+		case 2:
+			fg, bg, border = p.warning, p.warningBG, p.warningBorder
+		case 3:
+			fg, bg, border = p.info, p.infoBG, p.infoBorder
+		case 4:
+			fg, bg, border = p.success, p.successBG, p.successBorder
+		}
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Progress(c, float64(score)/4).Height(6).Grow(1)
+			svBadge(c, fmt.Sprintf("%s · %d 字符", labels[score-1], len(g.lastValue)), fg, bg, border)
+		})
 	}
 
 	oldLength, oldOptions := g.pwLenText, g.pwOpt
@@ -272,7 +282,7 @@ func (g *generatorState) passwordPanel(c *ui.Context, options generatorPanelOpti
 			Step(1).Label("密码长度滑块").Grow(1).MinWidth(0).Changed() {
 			g.pwLenText = strconv.Itoa(int(sliderLength))
 		}
-		ui.TextInput(c.Key("gen-pw-len"), &g.pwLenText).Label("密码长度").Width(72)
+		svInput(c.Key("gen-pw-len"), &g.pwLenText).Label("密码长度").Width(72)
 	})
 	enabled := 0
 	for _, flag := range []bool{g.pwOpt.Lower, g.pwOpt.Upper, g.pwOpt.Digits, g.pwOpt.Symbols} {
@@ -280,14 +290,14 @@ func (g *generatorState) passwordPanel(c *ui.Context, options generatorPanelOpti
 			enabled++
 		}
 	}
-	ui.Row(c).Gap(12).Children(func() {
-		ui.Checkbox(c.Key("gen-pw-lower"), &g.pwOpt.Lower, "小写").Disabled(enabled == 1 && g.pwOpt.Lower)
-		ui.Checkbox(c.Key("gen-pw-upper"), &g.pwOpt.Upper, "大写").Disabled(enabled == 1 && g.pwOpt.Upper)
-		ui.Checkbox(c.Key("gen-pw-digits"), &g.pwOpt.Digits, "数字").Disabled(enabled == 1 && g.pwOpt.Digits)
-		ui.Checkbox(c.Key("gen-pw-sym"), &g.pwOpt.Symbols, "符号").Disabled(enabled == 1 && g.pwOpt.Symbols)
+	ui.Row(c).Gap(12).Wrap().Children(func() {
+		svCheckbox(c.Key("gen-pw-lower"), &g.pwOpt.Lower, "小写").Disabled(enabled == 1 && g.pwOpt.Lower)
+		svCheckbox(c.Key("gen-pw-upper"), &g.pwOpt.Upper, "大写").Disabled(enabled == 1 && g.pwOpt.Upper)
+		svCheckbox(c.Key("gen-pw-digits"), &g.pwOpt.Digits, "数字").Disabled(enabled == 1 && g.pwOpt.Digits)
+		svCheckbox(c.Key("gen-pw-sym"), &g.pwOpt.Symbols, "符号").Disabled(enabled == 1 && g.pwOpt.Symbols)
 	})
-	ui.Checkbox(c.Key("gen-pw-similar"), &g.pwOpt.ExcludeSimilar, "排除易混淆字符（如 0 / O、1 / l）")
-	ui.Checkbox(c.Key("gen-pw-amb"), &g.pwOpt.ExcludeAmbiguous, "排除歧义符号（如括号、分号）")
+	svCheckbox(c.Key("gen-pw-similar"), &g.pwOpt.ExcludeSimilar, "排除易混淆字符（如 0 / O、1 / l）")
+	svCheckbox(c.Key("gen-pw-amb"), &g.pwOpt.ExcludeAmbiguous, "排除歧义符号（如括号、分号）")
 	if oldLength != g.pwLenText || oldOptions != g.pwOpt {
 		g.refreshPassword(options.minLength, false)
 		c.After(time.Millisecond)
@@ -314,25 +324,31 @@ func (g *generatorState) refreshPassword(minLength int, remember bool) {
 }
 
 func (g *generatorState) generatorResult(c *ui.Context, options generatorPanelOptions, randomPassword bool) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	if g.lastValue == "" && !randomPassword {
+		return
+	}
+	p := options.palette
+	ui.Row(c).Padding(10, 12).Gap(8).Radius(svRadiusControl).Background(p.surface).Border(1, p.line).AlignItems(ui.Center).Children(func() {
 		if g.lastValue != "" {
-			ui.Text(c, g.lastValue).FontSize(14).Bold().Grow(1).MinWidth(0).SingleLine()
+			ui.Text(c, g.lastValue).FontSize(15).Bold().Selectable().Grow(1).MinWidth(0).SingleLine()
+		} else {
+			ui.Box(c).Grow(1)
 		}
-		if randomPassword && ui.Button(c, "重新生成").Label("生成随机密码").FontSize(12).Clicked() {
+		if randomPassword && svCompactButton(c, "重新生成").Label("生成随机密码").Clicked() {
 			g.refreshPassword(options.minLength, true)
 			c.After(time.Millisecond)
 		}
 		if g.lastValue == "" {
 			return
 		}
-		if options.copyResult != nil && ui.Button(c, "复制结果").FontSize(12).Clicked() {
+		if options.copyResult != nil && svCompactButton(c, "复制结果").Clicked() {
 			options.copyResult(c, g.lastValue)
 		}
 		applyLabel := options.applyLabel
 		if applyLabel == "" {
 			applyLabel = "填入" + g.lastTarget()
 		}
-		if options.apply != nil && ui.PrimaryButton(c, applyLabel).FontSize(12).Clicked() {
+		if options.apply != nil && svCompactPrimaryButton(c, applyLabel).Clicked() {
 			options.apply(g.lastKind, g.lastValue)
 		}
 	})
@@ -402,7 +418,7 @@ func (a *application) generatorPanel(c *ui.Context, e *entry) {
 				e.keepSecrets &^= wire.SecretPassword
 			}
 			a.touch(e)
-			a.status = "已填入" + a.gen.lastTarget()
+			a.notify(statusSuccess, "已填入"+a.gen.lastTarget())
 			a.gen.open = false
 		}
 	}
@@ -411,7 +427,7 @@ func (a *application) generatorPanel(c *ui.Context, e *entry) {
 
 func (a *application) masterGenerator(c *ui.Context, target *string) {
 	if !a.formGenerator.open {
-		if ui.Button(c, "生成主密码").Clicked() {
+		if svCompactButton(c, "生成主密码").Clicked() {
 			a.formGenerator = defaultGeneratorState()
 			a.formGenerator.open = true
 		}
@@ -440,13 +456,14 @@ func (a *application) generatorDialog(c *ui.Context, state *generatorState, opti
 	width, height := c.Size()
 	ui.DialogBase(c, &state.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(ui.RGBA(0, 0, 0, .40))
-		panel.Width(min(590, width-36)).Height(min(576, height-36)).Padding(16).Radius(12).
+		panel.Width(min(590, width-36)).Height(min(576, height-36)).Padding(16).Radius(svRadiusModal).
 			Background(a.palette.surface).Border(1, a.palette.line)
 		ui.Column(c).Fill().Gap(12).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).TextColor(a.palette.accent).Children(func() { nativeIcon(c, "sparkles", 18) })
 				ui.Text(c, "密码生成器").FontSize(18).Bold()
 				ui.Box(c).Grow(1)
-				if ui.Button(c, "关闭").Label(closeLabel).Clicked() {
+				if svCompactButton(c, "关闭").Label(closeLabel).Clicked() {
 					state.open = false
 				}
 			})

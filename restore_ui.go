@@ -37,10 +37,22 @@ func (a *application) cancelRestore() {
 	a.toolCompleted = false
 }
 func (a *application) restoreWelcome(c *ui.Context) {
+	p := a.palette
 	if a.toolCompleted {
 		a.taskScreen(c, "新库已恢复", func() {
-			ui.Text(c, a.completedPath).Selectable()
-			ui.Text(c, "原备份保留，新库使用刚设置的主密码。").TextColor(muted)
+			a.svBanner(c, statusSuccess, "新资料库已验证写入，原备份文件保持不变。", "", nil)
+			svFieldGroup(c, p, func() {
+				ui.Row(c).Padding(10, 0).Gap(10).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, a.completedPath).FontSize(13).Selectable().Grow(1).MinWidth(0)
+					if a.completedPath != "" {
+						a.svCopyButton(c, "restore-path", "复制新库路径", func() {
+							a.copy(c, a.completedPath)
+							a.notify(statusSuccess, "已复制新库路径")
+						})
+					}
+				})
+			})
+			ui.Text(c, "新库将使用你刚设置的新主密码解锁。").FontSize(12).TextColor(p.muted)
 		}, func() {
 			if svButton(c, "返回").Clicked() {
 				a.cancelRestore()
@@ -53,7 +65,10 @@ func (a *application) restoreWelcome(c *ui.Context) {
 		})
 		return
 	}
-	a.taskScreen(c, a.toolsTitle(), func() { a.restoreForm(c) }, func() {
+	a.taskScreen(c, a.toolsTitle(), func() {
+		a.svStepIndicator(c, []string{"验证来源", "预览内容", "设置新库"}, a.toolStep)
+		a.restoreForm(c)
+	}, func() {
 		if svButton(c, "取消恢复").Clicked() {
 			a.cancelRestore()
 		}
@@ -68,7 +83,9 @@ func (a *application) restoreWelcome(c *ui.Context) {
 		a.restoreActions(c)
 	})
 }
+
 func (a *application) restoreForm(c *ui.Context) {
+	p := a.palette
 	switch a.toolStep {
 	case 0:
 		before := a.restoreSource
@@ -77,11 +94,17 @@ func (a *application) restoreForm(c *ui.Context) {
 			a.closeRestoreSource()
 		}
 		a.formInput(c, "输入备份主密码", "备份主密码", &a.toolPassword, true)
-		ui.Text(c, "只读验证源文件，恢复到全新位置。").TextColor(muted)
+		ui.Text(c, "只读验证备份文件完整性后，再恢复到全新的资料库位置。").FontSize(12).TextColor(p.muted)
 	case 1:
-		ui.Text(c, filepath.Base(a.restoreSource)).FontSize(18).Bold()
-		ui.Text(c, fmt.Sprintf("%d 条资料 · %d 个附件", a.restoreState.Counts.Entries, a.restoreState.Counts.Blobs)).FontSize(18)
-		ui.Text(c, "包含设置，不含草稿。").TextColor(muted)
+		svFormSection(c, p, "shield-check", "备份验证通过", nil, func() {
+			ui.Text(c, filepath.Base(a.restoreSource)).FontSize(16).Bold()
+			ui.Row(c).Gap(8).Wrap().Children(func() {
+				svBadge(c, fmt.Sprintf("%d 条资料", a.restoreState.Counts.Entries), p.accent, p.accentSoft, p.infoBorder)
+				svBadge(c, fmt.Sprintf("%d 个附件", a.restoreState.Counts.Blobs), p.muted, p.surface, p.line)
+				svBadge(c, "含设置 · 不含草稿", p.muted, p.surface, p.line)
+			})
+			ui.Text(c, "原备份文件保持只读不变，下一步将为恢复出的新库设置独立主密码。").FontSize(12).TextColor(p.muted)
+		})
 	case 2:
 		a.formInput(c, "操作新主密码", "新主密码", &a.toolNew, true)
 		a.svPasswordStrength(c, a.toolNew, 12)
@@ -91,7 +114,7 @@ func (a *application) restoreForm(c *ui.Context) {
 		a.formInput(c, "操作确认主密码", "再次输入", &a.toolConfirm, true)
 		a.masterGenerator(c, &a.toolNew)
 		fileInput(c, "数据输出路径", "保存位置", &a.toolPath, func() { a.pickToolPath(false) })
-		ui.Text(c, "新库使用独立密钥，恢复码默认关闭。").TextColor(muted)
+		ui.Text(c, "新库使用独立根密钥，恢复码默认关闭，原备份不受影响。").FontSize(12).TextColor(p.muted)
 	}
 }
 func (a *application) restoreActions(c *ui.Context) {

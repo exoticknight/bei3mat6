@@ -81,10 +81,14 @@ func (a *application) openGeneratorWindow() {
 
 func (a *application) generatorWindowView(c *ui.Context, state *generatorState, copyResult func(*ui.Context, string)) {
 	a.applyVisualTheme(c)
-	ui.Column(c).Fill().Padding(20).Gap(12).Background(a.palette.surface).Children(func() {
-		ui.Text(c, "密码生成器").FontSize(19).Bold()
+	p := a.palette
+	ui.Column(c).Fill().Padding(20).Gap(12).Background(p.surface).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).TextColor(p.accent).Children(func() { nativeIcon(c, "sparkles", 18) })
+			ui.Text(c, "密码生成器").FontSize(19).Bold()
+		})
 		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-			state.panel(c, generatorPanelOptions{palette: a.palette, minLength: 8, copyResult: copyResult})
+			state.panel(c, generatorPanelOptions{palette: p, minLength: 8, copyResult: copyResult})
 		})
 	})
 }
